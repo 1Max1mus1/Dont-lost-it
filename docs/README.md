@@ -17,7 +17,9 @@
 | [设计决策记录](design/interaction-decisions.md) | 已确认的 24 条规则、理由、用户修正与尚未决定的内容 |
 | [用户流程](design/user-flows.md) | 首页、拍照剪贴、名称回退、权限、守护、暂离、核对、找回和分享的文字与 Mermaid 图 |
 | [低保真页面清单](design/low-fidelity-page-inventory.md) | 29 个页面状态、原型运行命令和八条可点击验收路径 |
+| [独立可用性测试](design/usability-test.md) | 八项任务、研究模式、隐私规则、脱敏观察和阶段决策门槛 |
 | [复古手账视觉方向](design/visual-direction.md) | 用户选择的拼贴风格、初始 tokens、三种首页构图和三张视觉样页 |
+| [图片分割技术调研](research/image-segmentation.md) | Apple 官方能力、Vision / VisionKit 路径、云端边界、测试指标与真机步骤 |
 | [PRD V0.3](PRD.md) | 产品需求、设计规则、用户故事、成功指标和范围 |
 | [原型计划](design/prototype-plan.md) | 八条关键流程、界面状态、视觉候选、组件和测试任务 |
 | [当前进度](progress/current.md) | 已完成的材料、证据、未完成工作、风险和下一步 |

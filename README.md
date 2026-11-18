@@ -38,17 +38,17 @@ Don't Lose It 面向在图书馆、咖啡馆等临时地点学习的大学生。
 
 ## 当前状态
 
-最近更新：2026-11-03（Asia/Shanghai）。
+最近更新：2026-11-19（Asia/Shanghai）。
 
 | 工作项 | 状态 |
 |---|---|
 | 产品定义、PRD、领域语言与架构草案 | 已完成，仍随证据修订 |
 | 24 条核心交互规则与八条用户流程 | 已记录 |
-| 29 个低保真页面状态与八流程可点击原型 | 已完成开发者走查 |
+| 29 个低保真页面状态与八流程可点击原型 | 已由用户验收；外部独立测试未执行 |
 | 复古 Traveler's Notebook 视觉方向 | 用户已选择，待评审细化 |
 | 今日手账、当前守护、离场核对高保真样页 | 已制作，提供三种首页构图 |
-| 独立新用户无指导测试 | 尚未完成 |
-| 抠图与 iPhone 后台离场技术验证 | 尚未开始 |
+| 物品识别与透明抠图 Spike | 调研、原生样例与结果工具已准备，待真机 |
+| iPhone 后台离场与返回检测 | 尚未开始 |
 | 完整高保真 Figma 与生产应用 | 尚未开始 |
 
 当前仓库包含**产品 wiki 和一次性设计原型**，还没有正式 iOS 应用。所有相机、AI、定位、权限和导出行为均为模拟，不连接真实系统，不持久化数据。
@@ -64,6 +64,16 @@ Don't Lose It 面向在图书馆、咖啡馆等临时地点学习的大学生。
 - [#6 完成 iOS 工程设计与垂直切片任务拆分](https://github.com/1Max1mus1/Dont-lost-it/issues/6)
 - [#7 内部 Alpha：跑通拍照到核对与照片清理](https://github.com/1Max1mus1/Dont-lost-it/issues/7)
 - [#8 校园试用与 V1 发布评审](https://github.com/1Max1mus1/Dont-lost-it/issues/8)
+
+### 当前技术 Spike：物品识别与透明抠图
+
+已完成 Apple 官方能力调研、iOS 17 的 Vision / VisionKit 一次性 SwiftUI 样例，以及测量结果分析器。调研与入口见[图片分割技术路径](docs/research/image-segmentation.md)和 `spikes/image-segmentation/`。
+
+```powershell
+python -m http.server 4175 --directory spikes/image-segmentation
+```
+
+打开 **http://localhost:4175/results.html** 可录入真机测量并计算指标。原生 iOS 代码尚未在 macOS/Xcode 或真机上编译运行，当前不代表性能验证通过。
 
 ## 本地预览
 
@@ -99,6 +109,8 @@ python -m http.server 4173 --directory docs/design/low-fidelity-prototype
 - 首次使用、已有草稿、当前守护和历史记录测试场景。
 
 底部箭头或键盘 `←` / `→` 可切换首页 A/B/C 信息层级方案。
+
+点击顶部“研究模式”可执行八项独立任务，记录耗时、页面事件、卡点和完成或阻塞状态，并生成不含自由文本的结果预览。完整主持脚本、隐私规则和观察模板见[低保真独立可用性测试](docs/design/usability-test.md)。真实参与者测试尚未执行。
 
 ### 3. 复古手账高保真视觉样页
 

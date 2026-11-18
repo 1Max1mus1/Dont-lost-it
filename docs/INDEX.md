@@ -14,6 +14,9 @@
 @ref id=dont-lost-it-low-fidelity-inventory type=runbook state=draft path=design/low-fidelity-page-inventory.md
   Twenty-nine low-fidelity page states, prototype run command and eight clickable validation paths.
 
+@ref id=dont-lost-it-usability-test type=runbook state=draft path=design/usability-test.md
+  Independent eight-task usability protocol, research mode, sanitized evidence template and decision gate.
+
 @ref id=dont-lost-it-visual-direction type=runbook state=draft path=design/visual-direction.md
   User-selected vintage notebook collage direction, initial tokens and three high-fidelity visual samples.
 
@@ -34,6 +37,9 @@
 
 @ref id=dont-lost-it-current-progress type=progress state=draft path=progress/current.md
   Low-fidelity flows and vintage visual samples are recorded; usability and device validation remain pending.
+
+@ref id=dont-lost-it-image-segmentation-research type=runbook state=draft path=research/image-segmentation.md
+  Official-source review of iPhone subject lifting, instance masks, transparent stickers and cloud alternatives.
 
 @ref id=dont-lost-it-data-flow type=module state=draft path=architecture/data-flow.md
   End-to-end data flow from photo capture through sticker identity, guarding, departure checking, recovery, journal, and sharing.

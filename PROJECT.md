@@ -74,8 +74,9 @@ the iOS technical stack and minimum supported OS version are selected.
 
 ## Current state
 
-As of 2026-11-02 (Asia/Shanghai), product definition and clickable low-fidelity
-flows are recorded, and the user has selected a vintage Traveler's Notebook collage
-direction. Three high-fidelity visual samples and three Today Journal compositions
-exist for review. Independent usability evidence, full Figma production, technical
-spikes and production app code remain pending; no evidence gate has been skipped.
+As of 2026-11-19 (Asia/Shanghai), the user has accepted the clickable low-fidelity
+stage; external independent testing has not been performed. A vintage collage
+direction, three visual samples and three Today Journal compositions exist. The
+image-segmentation spike has official research, native sample code and a results
+analyzer, but device validation, full Figma production and production code remain
+pending.

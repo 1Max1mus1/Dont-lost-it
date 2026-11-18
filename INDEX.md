@@ -1,3 +1,3 @@
 @index scope=root generated=true
 
-@domain projects path=docs/INDEX.md pages=16 sources=0
+@domain projects path=docs/INDEX.md pages=18 sources=0

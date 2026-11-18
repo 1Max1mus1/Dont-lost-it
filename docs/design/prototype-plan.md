@@ -13,13 +13,13 @@ loop rather than a gallery of attractive isolated screens.
 
 ## Current planning evidence
 
-Updated 2026-11-02 (Asia/Shanghai). The [interaction decisions](interaction-decisions.md)
+Updated 2026-11-04 (Asia/Shanghai). The [interaction decisions](interaction-decisions.md)
 and [user flows](user-flows.md) are connected in the [29-state low-fidelity
-prototype](low-fidelity-page-inventory.md). The user has selected a [vintage
-Traveler's Notebook collage direction](visual-direction.md), with visual samples
-for Today Journal, Active Guard and Departure Checklist plus three Today Journal
-compositions. Independent usability evidence, full Figma production and device
-validation remain pending. Visual exploration does not pass the low-fidelity gate.
+prototype](low-fidelity-page-inventory.md), and the owner has accepted this stage;
+external independent testing has not been performed. The selected [vintage
+Traveler's Notebook collage direction](visual-direction.md) has three visual samples
+and three Today Journal compositions. Full Figma production and device validation
+remain pending.
 
 ## Critical flows
 
@@ -137,6 +137,11 @@ and ease of producing daily share cards.
 - Use fake locations and synthetic belongings in design artifacts.
 
 ## Test evidence to capture
+
+Use the [independent usability protocol](usability-test.md) and the prototype's
+research mode for eight task setups, timing, obstacles, blocked outcomes and a
+sanitized structured-result preview. Qualitative observations remain in the
+separate sanitized template; tool readiness is not participant evidence.
 
 - Time to begin the first Guard Session.
 - Missed taps, backtracking, and requests for explanation.

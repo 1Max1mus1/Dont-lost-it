@@ -19,6 +19,8 @@ python -m http.server 4173 --directory docs/design/low-fidelity-prototype
 
 打开 `http://localhost:4173/`。首页提供 `?variant=A`、`?variant=B`、`?variant=C` 三种信息层级方案；浮层左右按钮或键盘方向键可切换。原型代码是一次性设计材料，不是生产应用。
 
+顶部“研究模式”提供八项独立任务、计时、卡点、阻塞和脱敏结果预览。主持脚本与记录模板见[独立可用性测试](usability-test.md)。
+
 ## 页面清单
 
 | ID | 页面或状态 | 必须可见的信息与操作 | 恢复或出口 |

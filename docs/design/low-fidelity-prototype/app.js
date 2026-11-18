@@ -41,6 +41,17 @@ const variantNames = {
   C: "C — 三步理解"
 };
 
+const researchTasks = [
+  { title: "首次开始守护", instruction: "从空白今日手账开始一次守护，直到看到当前守护页面。" },
+  { title: "纠正相似物品身份", instruction: "确认这副 AirPods 是平时通勤使用的物品。" },
+  { title: "补充未入镜物品", instruction: "将没有入镜的折叠伞加入本次守护。" },
+  { title: "暂离并返回", instruction: "处理离场提醒为只是暂离，然后模拟回到座位。" },
+  { title: "完成离场核对", instruction: "确认普通物品并逐件确认重要物品，完成核对。" },
+  { title: "保留独立待找回", instruction: "查看物品最近出现，暂时找不到时结束本次核对。" },
+  { title: "查看历史并标记找回", instruction: "找到今日手账中的待找回物品并标记后来找回。" },
+  { title: "生成隐私安全分享卡", instruction: "隐藏 AirPods，确认最终预览并完成模拟导出。" }
+];
+
 const itemTemplates = [
   { id: "airpods", name: "通勤 AirPods Pro", shape: "airpods", important: true, identity: "2 个相似候选" },
   { id: "pencil", name: "Apple Pencil", shape: "pencil", important: false, identity: "新物品" },
@@ -93,6 +104,16 @@ function freshState() {
 }
 
 let state = freshState();
+let research = {
+  enabled: false,
+  active: false,
+  taskIndex: 0,
+  startedAt: null,
+  events: [],
+  obstacles: 0,
+  records: [],
+  preview: null
+};
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, character => ({
@@ -372,6 +393,106 @@ function renderLibrary() {
   return `<div class="screen">${header("从已有物品开始", "go-home")}<div class="screen-body"><h2>今天实际带了哪些？</h2><p class="small muted">“上课包”模板只提供候选，默认不勾选，不证明今天携带。</p><div class="card"><div class="check-row-head"><h3>上课包</h3><button class="text-button" data-action="select-all">全选</button></div>${state.items.map(item => `<label class="item-row"><div>${itemArt(item)}</div><div><strong>${escapeHtml(item.name)}</strong><small>${item.identity}</small></div><input type="checkbox" data-action="toggle-library" data-id="${item.id}" ${state.selected.includes(item.id) ? "checked" : ""}></label>`).join("")}</div><div class="notice">也可以不选模板，返回首页直接拍照。</div></div><footer class="screen-footer"><button class="button" data-action="confirm-library" ${selectedLibrary.length ? "" : "disabled"}>使用已选 ${selectedLibrary.length} 件物品</button></footer>${bottomTabs("library")}</div>`;
 }
 
+function prepareResearchTask() {
+  resetScenario("fresh");
+  const index = research.taskIndex;
+  if (index === 1 || index === 2) {
+    state.selected = state.items.map(item => item.id);
+    state.identityResolved = index === 2;
+    navigate("review");
+    return;
+  }
+  if (index >= 3 && index <= 5) {
+    state.selected = state.items.map(item => item.id);
+    state.identityResolved = true;
+    startGuard("granted");
+    state.session = "awaiting-check";
+    state.reminderCount = 1;
+    navigate(index === 3 ? "notification" : "checklist");
+    return;
+  }
+  if (index >= 6) {
+    prepareHistory();
+    navigate("journal");
+  }
+}
+
+function researchDurationSeconds() {
+  return research.startedAt === null ? 0 : Math.round((performance.now() - research.startedAt) / 1000);
+}
+
+function renderResearchPanel() {
+  const panel = document.querySelector("#research-panel");
+  panel.hidden = !research.enabled;
+  if (!research.enabled) return;
+  const task = researchTasks[research.taskIndex];
+  const controls = research.active
+    ? `<button class="button button-secondary" data-action="research-obstacle">记录卡点</button><button class="button button-secondary" data-action="research-blocked">阻塞结束</button><button class="button" data-action="research-complete">完成当前任务</button>`
+    : `<button class="button" data-action="research-start">${research.records.length === researchTasks.length ? "研究已完成" : `开始第 ${research.taskIndex + 1} 项`}</button>`;
+  panel.innerHTML = `<div class="research-top"><strong>独立可用性测试 · ${Math.min(research.records.length + 1, 8)} / 8</strong><span>主持人区域 · 不向参与者解释路径</span></div>
+    <div class="research-task"><strong>${task.title}</strong>${task.instruction}</div>
+    <div class="research-metrics"><span>时间 <strong id="research-time">${researchDurationSeconds()}s</strong></span><span>操作 ${research.events.length}</span><span>卡点 ${research.obstacles}</span><span>已记录 ${research.records.length} 项</span></div>
+    <div class="research-controls">${controls}<button class="button button-quiet" data-action="research-preview" ${research.records.length ? "" : "disabled"}>生成结果预览</button><button class="button button-quiet" data-action="research-reset">清空研究记录</button></div>
+    <p class="research-hint">仅记录任务、页面事件和指标。姓名、联系方式、私人照片、精确位置和观察笔记不得输入原型。</p>
+    ${research.preview ? `<pre class="research-preview">${escapeHtml(research.preview)}</pre>` : ""}`;
+}
+
+function startResearchTask() {
+  if (research.records.length === researchTasks.length) return;
+  research.active = false;
+  prepareResearchTask();
+  research.active = true;
+  research.startedAt = performance.now();
+  research.events = [];
+  research.obstacles = 0;
+  research.preview = null;
+  render();
+}
+
+function finishResearchTask(status) {
+  if (!research.active) return;
+  research.records.push({
+    task: research.taskIndex + 1,
+    status,
+    durationSeconds: researchDurationSeconds(),
+    actionCount: research.events.length,
+    backtrackCount: research.events.filter(event => ["go-home", "go-guard", "back-to-cutting", "back-to-review", "back-to-share", "back-to-last-seen"].includes(event.action)).length,
+    obstacleCount: research.obstacles,
+    finalScreen: state.screen
+  });
+  research.active = false;
+  research.startedAt = null;
+  research.preview = null;
+  if (research.taskIndex < researchTasks.length - 1) {
+    research.taskIndex += 1;
+    research.events = [];
+    research.obstacles = 0;
+    prepareResearchTask();
+  }
+  render();
+}
+
+function researchPreview() {
+  research.preview = JSON.stringify({
+    study: "dont-lost-it-low-fidelity-v1",
+    variant: state.variant,
+    completedTasks: research.records.filter(record => record.status === "completed").length,
+    blockedTasks: research.records.filter(record => record.status === "blocked").length,
+    tasks: research.records
+  }, null, 2);
+  renderResearchPanel();
+}
+
+function resetResearch() {
+  research = { enabled: true, active: false, taskIndex: 0, startedAt: null, events: [], obstacles: 0, records: [], preview: null };
+  resetScenario("fresh");
+}
+
+function recordResearchAction(element) {
+  if (!research.active || element.closest("#research-panel")) return;
+  research.events.push({ action: element.dataset.action, screen: state.screen });
+}
+
 function render() {
   const renderers = {
     home: renderHome,
@@ -402,9 +523,10 @@ function render() {
   app.scrollTop = 0;
 
   document.querySelector("#variant-label").textContent = variantNames[state.variant];
+  scenarioSelect.disabled = research.active;
   const [title, description] = tasks[state.screen] || tasks.home;
   taskNote.innerHTML = `<strong>${title}</strong><p>${description}</p>`;
-  document.querySelector("#flow-nav").innerHTML = flows.map(flow => `<button class="flow-link ${flow.screens.includes(state.screen) ? "active" : ""}" data-action="jump-flow" data-flow="${flow.id}"><span>${String(flow.id).padStart(2, "0")}</span><span>${flow.label}</span></button>`).join("");
+  document.querySelector("#flow-nav").innerHTML = flows.map(flow => `<button class="flow-link ${flow.screens.includes(state.screen) ? "active" : ""}" data-action="jump-flow" data-flow="${flow.id}" ${research.active ? "disabled" : ""}><span>${String(flow.id).padStart(2, "0")}</span><span>${flow.label}</span></button>`).join("");
   inspector.textContent = JSON.stringify({
     screen: state.screen,
     variant: state.variant,
@@ -420,8 +542,10 @@ function render() {
     recovery: state.recovery,
     fullPhotoDeleted: state.fullPhotoDeleted,
     recoveryCrop: state.recoveryCrop,
-    shareHidden: state.shareHidden
+    shareHidden: state.shareHidden,
+    research: { active: research.active, task: research.taskIndex + 1, actions: research.events.length, obstacles: research.obstacles, recorded: research.records.length }
   }, null, 2);
+  renderResearchPanel();
 }
 
 function navigate(screen) {
@@ -499,6 +623,7 @@ function resetScenario(scenario = "fresh") {
 }
 
 function cycleVariant(direction) {
+  if (research.active) return showToast("测试进行中，首页方案已锁定");
   const keys = Object.keys(variantNames);
   const index = keys.indexOf(state.variant);
   state.variant = keys[(index + direction + keys.length) % keys.length];
@@ -509,6 +634,7 @@ function cycleVariant(direction) {
 }
 
 function jumpFlow(flowId) {
+  if (research.active) return showToast("测试中请使用页面内操作，不使用流程跳转");
   resetScenario("fresh");
   if (flowId === 1) return;
   if (flowId === 2) return navigate("camera");
@@ -534,7 +660,32 @@ function jumpFlow(flowId) {
 }
 
 const actions = {
-  reset: () => resetScenario("fresh"),
+  reset: () => {
+    if (research.active) {
+      research.obstacles += 1;
+      prepareResearchTask();
+      return;
+    }
+    resetScenario("fresh");
+  },
+  "toggle-research": () => {
+    research.enabled = !research.enabled;
+    research.active = false;
+    research.startedAt = null;
+    research.preview = null;
+    render();
+  },
+  "research-start": startResearchTask,
+  "research-complete": () => finishResearchTask("completed"),
+  "research-blocked": () => finishResearchTask("blocked"),
+  "research-obstacle": () => {
+    if (!research.active) return;
+    research.obstacles += 1;
+    research.events.push({ action: "obstacle", screen: state.screen });
+    renderResearchPanel();
+  },
+  "research-preview": researchPreview,
+  "research-reset": resetResearch,
   "previous-variant": () => cycleVariant(-1),
   "next-variant": () => cycleVariant(1),
   "go-home": () => navigate("home"),
@@ -668,6 +819,7 @@ const actions = {
 document.addEventListener("click", event => {
   const element = event.target.closest("[data-action]");
   if (!element || element.disabled) return;
+  recordResearchAction(element);
   const action = actions[element.dataset.action];
   if (action) action(element.dataset.id, element);
 });
@@ -699,5 +851,10 @@ document.addEventListener("keydown", event => {
   if (event.key === "ArrowLeft") cycleVariant(-1);
   if (event.key === "ArrowRight") cycleVariant(1);
 });
+
+window.setInterval(() => {
+  const timer = document.querySelector("#research-time");
+  if (timer && research.active) timer.textContent = `${researchDurationSeconds()}s`;
+}, 1000);
 
 render();

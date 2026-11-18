@@ -16,7 +16,7 @@
 > 首批场景：图书馆与咖啡馆
 > 核心定位：把桌上的随身物品剪成贴纸，离开时逐件叫你带走的 AI 手账。
 
-V0.3 将设计访谈中逐项确认的规则同步到本文，页面仍为 `draft`。决策与证据见[设计决策记录](design/interaction-decisions.md)，流程见[用户流程](design/user-flows.md)。[低保真页面清单与可点击原型](design/low-fidelity-page-inventory.md)已制作；用户选择的[复古手账视觉方向](design/visual-direction.md)已有三张高保真样页。独立新用户可用性测试和真机验证仍未通过。
+V0.3 将设计访谈中逐项确认的规则同步到本文，页面仍为 `draft`。决策与证据见[设计决策记录](design/interaction-decisions.md)，流程见[用户流程](design/user-flows.md)。[低保真页面清单与可点击原型](design/low-fidelity-page-inventory.md)已由用户验收；[复古手账视觉方向](design/visual-direction.md)已有三张高保真样页。[图片分割技术 spike](research/image-segmentation.md)已准备，真机验证仍未通过。
 
 ## Product Summary
 
@@ -549,8 +549,8 @@ The MVP deliberately tests the manual path before relying on automation. It must
 - Product name and final brand system.
 - Final Today Journal composition, typefaces, complete design tokens and motion timings within the [selected vintage collage direction](design/visual-direction.md).
 - Exact first-run education and permission copy.
-- Whether image segmentation can meet quality, latency, privacy and cost goals on-device or requires cloud processing.
-- Minimum supported iPhone and iOS versions.
+- Whether the [iOS 17 Vision / VisionKit candidates](research/image-segmentation.md) can meet quality, latency, privacy and cost goals on real devices or require a cloud fallback.
+- Minimum supported iPhone and iOS versions; iOS 17 is a spike baseline, not a final support decision.
 - Exact location radius and movement thresholds after physical pilot testing.
 - Whether a temporary-away reminder should also warn about theft risk for unattended valuables.
 - Local-only launch versus optional account and backup.
@@ -558,9 +558,9 @@ The MVP deliberately tests the manual path before relying on automation. It must
 
 ### Recommended Next Deliverables
 
-1. Independent new-user testing of the existing eight low-fidelity flows without verbal guidance.
-2. Review of the three Today Journal compositions and two operational visual samples, followed by one selected design system.
-3. Parallel technical spikes for cutout quality and background departure detection.
+1. Physical-device validation of the existing Vision and VisionKit spike using the authorized photo matrix and preset gates.
+2. Parallel technical spike for background departure and reliable-return detection.
+3. Review of the three Today Journal compositions and two operational visual samples, followed by one selected design system.
 4. High-fidelity Figma prototype with interactive cutting, stacking, sticking and reminder flows.
 5. Five-user usability test using the Figma prototype before production implementation.
 6. iPhone MVP implementation with analytics limited to non-sensitive behavioral events.
