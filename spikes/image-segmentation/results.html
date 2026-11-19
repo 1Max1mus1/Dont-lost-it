@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>图片抠图 Spike · 结果分析器</title>
+  <style>
+    :root { font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #27251f; background: #f0ede6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px; }
+    main { max-width: 1180px; margin: auto; }
+    h1 { margin-bottom: 8px; font: 32px Georgia, serif; }
+    h2 { font-size: 18px; }
+    p { line-height: 1.6; }
+    .note { color: #6b6257; }
+    .warning { padding: 12px 14px; background: #fff3d6; border: 1px solid #c7a96c; border-radius: 6px; }
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 22px; margin-top: 22px; }
+    form, .panel { padding: 18px; background: #fffdf8; border: 1px solid #c9c0b2; border-radius: 8px; }
+    label { display: grid; gap: 6px; margin: 12px 0; font-size: 12px; font-weight: 700; }
+    input, select, button { font: inherit; }
+    input, select { width: 100%; padding: 10px; background: #fff; border: 1px solid #9d968b; border-radius: 5px; }
+    button { padding: 10px 14px; color: #fff; background: #24485a; border: 1px solid #24485a; border-radius: 5px; cursor: pointer; }
+    button.secondary { color: #24485a; background: #fff; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .metric { padding: 13px; background: #eee8dc; border-radius: 5px; }
+    .metric strong { display: block; margin-top: 6px; font-size: 21px; }
+    .metric small { color: #6b6257; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 9px 7px; border-bottom: 1px solid #ddd4c6; text-align: left; }
+    th { color: #675f54; font-size: 10px; letter-spacing: .06em; }
+    .table-wrap { max-height: 360px; overflow: auto; }
+    pre { max-height: 340px; overflow: auto; padding: 14px; white-space: pre-wrap; color: #e8eee8; background: #29302b; border-radius: 5px; font: 11px/1.55 Consolas, monospace; }
+    .pass { color: #31603c; font-weight: 800; }
+    .fail { color: #9b3e37; font-weight: 800; }
+    @media (max-width: 850px) { body { padding: 16px; } .grid { grid-template-columns: 1fr; } .metrics { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>图片抠图 Spike · 结果分析器</h1>
+  <p class="note">录入真机或替代方案的实际测量，计算项目预设指标。本工具不处理照片，也不证明任何方案的性能。</p>
+  <p class="warning">仅输入匿名 photo ID 和测量数据，不输入姓名、私人文件名、精确位置、照片内容描述或其他敏感信息。所有数据仅保留在当前页面内存中。</p>
+
+  <div class="grid">
+    <form id="trial-form">
+      <h2>添加单件物品结果</h2>
+      <label>方案
+        <select id="solution"><option value="native">iPhone 原生</option><option value="alternative">替代方案</option></select>
+      </label>
+      <label>匿名 Photo ID
+        <input id="photo-id" value="P001" required pattern="[A-Za-z0-9_-]+" autocomplete="off">
+      </label>
+      <label>物品类型
+        <select id="item-type"><option>耳机</option><option>触控笔</option><option>水杯</option><option>充电器</option><option>笔记本</option><option>其他</option></select>
+      </label>
+      <label>是否有目标区域
+        <select id="region"><option value="true">是</option><option value="false">否</option></select>
+      </label>
+      <label>是否免修复接受
+        <select id="accepted"><option value="false">否</option><option value="true">是</option></select>
+      </label>
+      <label>处理毫秒数
+        <input id="latency" type="number" min="0" step="1" value="1500" required>
+      </label>
+      <label>失败后能否恢复
+        <select id="recovered"><option value="true">是</option><option value="false">否</option></select>
+      </label>
+      <label>处理位置
+        <select id="processing"><option value="on-device">本机</option><option value="wifi-cloud">Wi-Fi 云端</option><option value="cellular-cloud">蜂窝云端</option></select>
+      </label>
+      <div class="actions"><button type="submit">添加结果</button><button class="secondary" type="button" id="reset">清空</button></div>
+    </form>
+
+    <section>
+      <div class="metrics" id="metrics"></div>
+      <div class="panel">
+        <h2>测量记录 <span id="count" class="note"></span></h2>
+        <div class="table-wrap"><table><thead><tr><th>方案</th><th>Photo</th><th>物品</th><th>目标区域</th><th>免修复</th><th>毫秒</th><th>恢复</th><th>位置</th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div class="actions"><button id="preview" disabled>生成结构化结果预览</button></div>
+        <pre id="output" hidden></pre>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+const trials = [];
+const labels = { native: "iPhone 原生", alternative: "替代方案", "on-device": "本机", "wifi-cloud": "Wi-Fi 云端", "cellular-cloud": "蜂窝云端" };
+const form = document.querySelector("#trial-form");
+const output = document.querySelector("#output");
+
+function percentile(values, percentile) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * percentile) - 1)];
+}
+
+function percent(value) {
+  return `${Math.round(value * 100)}%`;
+}
+
+function summarize() {
+  const latencies = trials.map(trial => trial.latencyMs);
+  const regionCount = trials.filter(trial => trial.region).length;
+  const acceptedCount = trials.filter(trial => trial.accepted).length;
+  const recoveredCount = trials.filter(trial => trial.recovered).length;
+  const regionRate = trials.length ? regionCount / trials.length : 0;
+  const acceptedRate = trials.length ? acceptedCount / trials.length : 0;
+  const recoveryRate = trials.length ? recoveredCount / trials.length : 0;
+  const p50 = percentile(latencies, .5);
+  const p95 = percentile(latencies, .95);
+  return {
+    trialCount: trials.length,
+    targetRegionRate: Number(regionRate.toFixed(3)),
+    acceptedWithoutRepairRate: Number(acceptedRate.toFixed(3)),
+    recoveredRate: Number(recoveryRate.toFixed(3)),
+    latencyMs: { p50, p95 },
+    suggestedGate: {
+      region: regionRate >= .9,
+      accepted: acceptedRate >= .85,
+      recovery: recoveryRate === 1,
+      latency: p50 <= 1500 && p95 <= 3000
+    }
+  };
+}
+
+function metric(label, value, pass) {
+  return `<div class="metric"><small>${label}</small><strong class="${pass === undefined ? "" : pass ? "pass" : "fail"}">${value}</strong></div>`;
+}
+
+function render() {
+  const summary = summarize();
+  document.querySelector("#metrics").innerHTML = [
+    metric("目标区域可选率 · ≥90%", percent(summary.targetRegionRate), summary.suggestedGate.region),
+    metric("免修复接受率 · ≥85%", percent(summary.acceptedWithoutRepairRate), summary.suggestedGate.accepted),
+    metric("处理延迟 p50 / p95", `${summary.latencyMs.p50} / ${summary.latencyMs.p95}ms`, summary.suggestedGate.latency),
+    metric("失败恢复率 · 100%", percent(summary.recoveredRate), summary.suggestedGate.recovery)
+  ].join("");
+  document.querySelector("#count").textContent = `（${trials.length} 件）`;
+  document.querySelector("#rows").innerHTML = trials.map(trial => `<tr><td>${labels[trial.solution]}</td><td>${trial.photoId}</td><td>${trial.itemType}</td><td>${trial.region ? "是" : "否"}</td><td>${trial.accepted ? "是" : "否"}</td><td>${trial.latencyMs}</td><td>${trial.recovered ? "是" : "否"}</td><td>${labels[trial.processing]}</td></tr>`).join("");
+  document.querySelector("#preview").disabled = !trials.length;
+}
+
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  trials.push({
+    solution: document.querySelector("#solution").value,
+    photoId: document.querySelector("#photo-id").value,
+    itemType: document.querySelector("#item-type").value,
+    region: document.querySelector("#region").value === "true",
+    accepted: document.querySelector("#accepted").value === "true",
+    latencyMs: Number(document.querySelector("#latency").value),
+    recovered: document.querySelector("#recovered").value === "true",
+    processing: document.querySelector("#processing").value
+  });
+  render();
+});
+
+document.querySelector("#reset").addEventListener("click", () => {
+  trials.length = 0;
+  output.hidden = true;
+  render();
+});
+
+document.querySelector("#preview").addEventListener("click", () => {
+  output.hidden = false;
+  output.textContent = JSON.stringify({
+    study: "dont-lost-it-image-segmentation-spike-v1",
+    note: "Manual measurements; not proof of model performance.",
+    summary: summarize(),
+    trials
+  }, null, 2);
+});
+
+render();
+</script>
+</body>
+</html>
