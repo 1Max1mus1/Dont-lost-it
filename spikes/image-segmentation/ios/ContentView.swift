@@ -4,8 +4,9 @@ import SwiftUI
 @MainActor
 final class SegmentationSpikeModel: ObservableObject {
     enum Adapter: String, CaseIterable, Identifiable {
-        case vision = "Vision 实例掩码"
-        case visionKit = "VisionKit 主体提取"
+        case vision = "Vision 整图"
+        case visionKit = "VisionKit 整图"
+        case visionROI = "Vision 点选 ROI"
         var id: String { rawValue }
     }
 
@@ -14,25 +15,82 @@ final class SegmentationSpikeModel: ObservableObject {
     @Published var selectedImage: UIImage?
     @Published var status = "请选择授权测试照片"
     @Published var isProcessing = false
+    @Published var roiCenter = CGPoint(x: 0.5, y: 0.5)
+    @Published var roiDiameter = 0.32
+
+    var region: ROIRegion {
+        ROIRegion(center: roiCenter, diameter: roiDiameter)
+    }
+
+    func prepareImage(_ image: UIImage) {
+        selectedImage = image
+        candidates = []
+        roiCenter = CGPoint(x: 0.5, y: 0.5)
+        status = adapter == .visionROI ? "点选照片中的目标物品，再开始分析" : "照片已选择，可以开始分析"
+    }
+
+    func updateROICenter(_ point: CGPoint) {
+        roiCenter = point
+        candidates = []
+        status = "ROI 已更新，开始分析后生成候选"
+    }
 
     func analyze(_ image: UIImage) async {
         isProcessing = true
         candidates = []
-        selectedImage = image
-        status = "正在本地分析，不会上传照片"
+        status = adapter == .visionROI ? "正在裁剪 ROI 并本地分析" : "正在本地分析，不会上传照片"
         defer { isProcessing = false }
         do {
             let start = ContinuousClock.now
-            if adapter == .vision {
+            switch adapter {
+            case .vision:
                 candidates = try await VisionSegmentationAdapter().analyze(image)
-            } else {
+            case .visionKit:
                 candidates = try await VisionKitSegmentationAdapter().analyze(image)
+            case .visionROI:
+                candidates = try await VisionROISegmentationAdapter(region: region).analyze(image)
             }
             let elapsed = ContinuousClock.now - start
             status = "发现 \(candidates.count) 个候选 · 总耗时 \(elapsed.components.seconds)s"
         } catch {
             status = "\(error.localizedDescription) 可重试或改用手动名称标签。"
         }
+    }
+}
+
+struct AspectFitMapping {
+    let imageSize: CGSize
+    let viewSize: CGSize
+
+    private var scale: CGFloat {
+        min(viewSize.width / imageSize.width, viewSize.height / imageSize.height)
+    }
+
+    private var displayedSize: CGSize {
+        CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+    }
+
+    private var origin: CGPoint {
+        CGPoint(
+            x: (viewSize.width - displayedSize.width) / 2,
+            y: (viewSize.height - displayedSize.height) / 2
+        )
+    }
+
+    func normalizedPoint(for location: CGPoint) -> CGPoint {
+        CGPoint(
+            x: max(0, min(1, (location.x - origin.x) / displayedSize.width)),
+            y: max(0, min(1, (location.y - origin.y) / displayedSize.height))
+        )
+    }
+
+    func viewRect(for normalizedRect: CGRect) -> CGRect {
+        CGRect(
+            x: origin.x + normalizedRect.origin.x * displayedSize.width,
+            y: origin.y + normalizedRect.origin.y * displayedSize.height,
+            width: normalizedRect.width * displayedSize.width,
+            height: normalizedRect.height * displayedSize.height
+        )
     }
 }
 
@@ -44,35 +102,75 @@ struct ContentView: View {
         NavigationStack {
             List {
                 Section("实验配置") {
-                    Picker("适配器", selection: $model.adapter) {
+                    Picker("对照路径", selection: $model.adapter) {
                         ForEach(SegmentationSpikeModel.Adapter.allCases) { adapter in
                             Text(adapter.rawValue).tag(adapter)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     PhotosPicker("选择授权测试照片", selection: $selection, matching: .images)
-                    if let selectedImage = model.selectedImage {
-                        Image(uiImage: selectedImage)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxHeight: 240)
-                    }
-                    Button(model.isProcessing ? "正在分析…" : "开始本地分析") {
-                        guard let selection else { return }
-                        Task {
-                            do {
-                                guard let data = try await selection.loadTransferable(type: Data.self),
-                                      let image = UIImage(data: data) else { return }
-                                await model.analyze(image)
-                            } catch {
-                                model.status = "照片读取失败，请重新选择。"
+                        .onChange(of: selection) { _, newSelection in
+                            guard let newSelection else { return }
+                            Task {
+                                do {
+                                    guard let data = try await newSelection.loadTransferable(type: Data.self),
+                                          let image = UIImage(data: data) else { return }
+                                    await MainActor.run { model.prepareImage(image) }
+                                } catch {
+                                    await MainActor.run { model.status = "照片读取失败，请重新选择。" }
+                                }
                             }
                         }
+                    Button(model.isProcessing ? "正在分析…" : "开始本地分析") {
+                        guard let image = model.selectedImage else { return }
+                        Task { await model.analyze(image) }
                     }
-                    .disabled(model.isProcessing || selection == nil)
+                    .disabled(model.isProcessing || model.selectedImage == nil)
                     Text(model.status)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+
+                if let selectedImage = model.selectedImage {
+                    Section(model.adapter == .visionROI ? "点选目标并预览 ROI" : "原始照片") {
+                        GeometryReader { geometry in
+                            let mapping = AspectFitMapping(imageSize: selectedImage.size, viewSize: geometry.size)
+                            ZStack(alignment: .topLeading) {
+                                Image(uiImage: selectedImage)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: geometry.size.width, height: geometry.size.height)
+                                if model.adapter == .visionROI {
+                                    let pixelRect = model.region.pixelRect(in: selectedImage.size)
+                                    let normalizedRect = CGRect(
+                                        x: pixelRect.origin.x / selectedImage.size.width,
+                                        y: pixelRect.origin.y / selectedImage.size.height,
+                                        width: pixelRect.width / selectedImage.size.width,
+                                        height: pixelRect.height / selectedImage.size.height
+                                    )
+                                    let rect = mapping.viewRect(for: normalizedRect)
+                                    Rectangle()
+                                        .stroke(Color.accentColor, lineWidth: 3)
+                                        .frame(width: rect.width, height: rect.height)
+                                        .offset(x: rect.minX, y: rect.minY)
+                                }
+                            }
+                            .background(Color.black.opacity(0.08))
+                            .contentShape(Rectangle())
+                            .onTapGesture { location in
+                                guard model.adapter == .visionROI else { return }
+                                model.updateROICenter(mapping.normalizedPoint(for: location))
+                            }
+                        }
+                        .frame(height: 280)
+                        if model.adapter == .visionROI {
+                            Text("目标中心 \(Int(model.roiCenter.x * 100))%, \(Int(model.roiCenter.y * 100))%")
+                            Slider(value: $model.roiDiameter, in: 0.15...0.65, step: 0.01)
+                            Text("ROI 直径为短边的 \(Int(model.roiDiameter * 100))%，四周额外保留 12% 边距")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
                 Section("候选贴纸 \(model.candidates.count)") {
@@ -99,7 +197,7 @@ struct ContentView: View {
                         .font(.footnote)
                 }
             }
-            .navigationTitle("抠图技术 Spike")
+            .navigationTitle("抠图对照 Spike")
         }
     }
 }

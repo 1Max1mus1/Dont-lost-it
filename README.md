@@ -67,13 +67,13 @@ Don't Lose It 面向在图书馆、咖啡馆等临时地点学习的大学生。
 
 ### 当前技术 Spike：物品识别与透明抠图
 
-已完成 Apple 官方能力调研、iOS 17 的 Vision / VisionKit 一次性 SwiftUI 样例，以及测量结果分析器。调研与入口见[图片分割技术路径](docs/research/image-segmentation.md)和 `spikes/image-segmentation/`。
+已完成 Apple 官方能力调研、iOS 17 的 Vision / VisionKit 整图样例，以及测量结果分析器。整图真机结果表明显著主体漏检与合并是主要问题，因此新增“用户点选 ROI 后单独分割”的对照实验。调研与入口见[图片分割技术路径](docs/research/image-segmentation.md)、`spikes/image-segmentation/` 和 `spikes/image-segmentation/ROI_PROTOCOL.md`。
 
 ```powershell
 python -m http.server 4175 --directory spikes/image-segmentation
 ```
 
-打开 **http://localhost:4175/results.html** 可录入真机测量并计算指标。原生 iOS 代码尚未在 macOS/Xcode 或真机上编译运行，当前不代表性能验证通过。
+打开 **http://localhost:4175/results.html** 可录入真机测量并计算指标。整图基线已由用户真机执行；新增 ROI 路径尚未编译或真机验证，当前不代表 ROI 假设成立。
 
 ## 本地预览
 

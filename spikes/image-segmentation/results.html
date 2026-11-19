@@ -47,7 +47,7 @@
     <form id="trial-form">
       <h2>添加单件物品结果</h2>
       <label>方案
-        <select id="solution"><option value="native">iPhone 原生</option><option value="alternative">替代方案</option></select>
+        <select id="solution"><option value="vision">Vision 整图</option><option value="visionkit">VisionKit 整图</option><option value="vision-roi">Vision 点选 ROI</option><option value="alternative">替代方案</option></select>
       </label>
       <label>匿名 Photo ID
         <input id="photo-id" value="P001" required pattern="[A-Za-z0-9_-]+" autocomplete="off">
@@ -86,7 +86,7 @@
 </main>
 <script>
 const trials = [];
-const labels = { native: "iPhone 原生", alternative: "替代方案", "on-device": "本机", "wifi-cloud": "Wi-Fi 云端", "cellular-cloud": "蜂窝云端" };
+const labels = { vision: "Vision 整图", visionkit: "VisionKit 整图", "vision-roi": "Vision 点选 ROI", alternative: "替代方案", "on-device": "本机", "wifi-cloud": "Wi-Fi 云端", "cellular-cloud": "蜂窝云端" };
 const form = document.querySelector("#trial-form");
 const output = document.querySelector("#output");
 

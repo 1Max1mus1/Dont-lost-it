@@ -6,22 +6,24 @@
 
 - `VisionSegmentationAdapter`：iOS 17 的 `VNGenerateForegroundInstanceMaskRequest`，逐个实例导出透明背景图片。
 - `VisionKitSegmentationAdapter`：`ImageAnalyzer` + `.imageSubject`，逐个主体导出系统去背景图片。
+- `VisionROISegmentationAdapter`：先归一化方向，按用户点选生成带边距的 ROI，再复用 Vision 单区域分割。
 - 用户通过 PhotosPicker 主动选择授权照片；没有相机、定位、云端上传或持久化。
 - 只显示候选与耗时，不推断物品名称或具体 Item，不承诺检测率和性能。
 
 ## 运行前置
 
-需要 macOS、Xcode 和支持 iOS 17 的 iPhone。Windows 开发机不能编译或运行此代码，因此仓库只记录实现，不声称已经通过编译或真机验证。
+需要 macOS、Xcode 和支持 iOS 17 的 iPhone。整图 Vision / VisionKit 已由用户真机运行；新增 ROI 适配器尚未编译或真机验证，Windows 开发机不能代为完成这些设备检查。
 
 ## 运行步骤
 
 1. 在 Xcode 创建 iOS App，SwiftUI、Swift、最低部署版本 iOS 17。
-2. 将 `ContentView.swift` 与 `SegmentationAdapters.swift` 加入同一 target，替换模板中的同名 `ContentView.swift`。
+2. 将 `ContentView.swift`、`SegmentationAdapters.swift` 和 `VisionROISegmentationAdapter.swift` 加入同一 target，替换模板中的同名 `ContentView.swift`。
 3. 在真机运行；模拟器只用于界面检查，不作为性能证据。
-4. 先选择团队明确授权且已移除 EXIF/GPS 的桌面照片，分别运行两个适配器。
-5. 检查候选数量、透明背景、方向、区域、错误和耗时。当前样例使用 `UIImage` 默认方向处理，必须在测试集中专门检查旋转图片。
-6. 将单件物品测量录入 `../results.html`，计算目标区域可选率、免修复接受率、延迟与失败恢复率。
-7. 按 `../PROTOCOL.md` 记录决策。不要把实例索引当成稳定 Item ID。
+4. 选择团队明确授权且已移除 EXIF/GPS 的桌面照片，先运行整图 Vision 作为基线。
+5. 切换到“Vision 点选 ROI”，在照片上点选目标，调整 ROI 直径，再运行同一目标。
+6. 比较目标命中、错误合并、透明背景、方向、输出尺寸和端到端耗时。ROI 会额外归一化方向，必须单独检查旋转图片。
+7. 将整图与 ROI 分组测量分别录入 `../results.html`，避免混算两组指标。
+8. 按 `../ROI_PROTOCOL.md` 记录对照结果，按 `../PROTOCOL.md` 记录后续完整验证。不要把实例索引当成稳定 Item ID。
 
 ## 需要真机补充的验证
 

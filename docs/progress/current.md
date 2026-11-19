@@ -14,19 +14,22 @@
 - 复古手账方向、三张高保真视觉样页、首页截图、GitHub 简介与 Issues #2–#8 已记录。
 - [图片分割官方调研](../research/image-segmentation.md)已完成，区分 Vision 实例掩码、VisionKit 主体提取、物品命名和具体 Item 身份。
 - 已编写 iOS 17 的一次性 SwiftUI spike：`spikes/image-segmentation/ios/`，包含 Vision 与 VisionKit 两条薄适配器、授权照片选择、透明候选和耗时展示。
-- [测试协议](../../spikes/image-segmentation/PROTOCOL.md)已统一为 48 张授权照片、8 个分组及项目专属质量、延迟、恢复和隐私门槛。
-- 结果分析器 `spikes/image-segmentation/results.html` 已用模拟记录验证指标计算和结构化预览；模拟数据不作为性能证据。
+- 用户已在真机执行整图对照：Vision 与 VisionKit 在多个场景中给出高度一致的显著主体，证实小物品漏检、相邻主体合并和非主体物品忽略是主要问题；单一边缘切割在人物、猫和部分食物上可用。
+- 根据整图证据新增 `VisionROISegmentationAdapter`：方向归一化、用户点选、带边距 ROI 裁剪，再复用 Vision 单区域分割；`ContentView` 已加入原图点选和 ROI 预览。
+- [ROI 对照协议](../../spikes/image-segmentation/ROI_PROTOCOL.md)已建立，结果分析器已加入“Vision 点选 ROI”并通过模拟记录验证。
+- [完整测试协议](../../spikes/image-segmentation/PROTOCOL.md)保留 48 张授权照片、8 个分组及项目专属门槛，等待 ROI 路线判断后执行。
 
 ## 尚未完成
 
-- 当前 Windows 环境没有 Xcode 或 Swift 工具链，原生 spike 尚未编译或真机运行，iOS 17 仅为实验基线。
-- 48 张授权照片、两条原生路径的检出、边缘、延迟、内存、离线和失败恢复证据尚未取得。
+- 新增 ROI 代码尚未在 macOS/Xcode 编译或真机运行，尚无 ROI 命中、合并、边缘和延迟结果。
+- 整图结果中输出尺寸、旋转照片方向和一次总耗时异常仍需分阶段检查。
+- 48 张完整测试、离线、内存和失败恢复证据尚未取得。
 - iPhone 后台离场与返回检测尚未开始。
 - 三种首页视觉构图尚未选定或组合，完整高保真 Figma、五名学生测试和生产应用代码尚未完成。
 
 ## 下一步
 
-最小下一步：在 macOS + Xcode + iOS 17 真机环境运行 `spikes/image-segmentation/ios/`，先用少量授权照片检查编译、API、方向和透明输出，再按协议执行 48 张测试。将匿名测量录入 `http://localhost:4175/results.html`，按预设门槛决定 Vision、VisionKit、云端对照或降级。
+最小下一步：在苹果环境将 `VisionROISegmentationAdapter.swift` 加入现有 spike target，用相同的原始照片和同一目标先运行整图，再运行“Vision 点选 ROI”。按[ROI 对照协议](../../spikes/image-segmentation/ROI_PROTOCOL.md)比较目标命中、合并、接受率和端到端耗时，再决定是否保留用户点选路线。
 
 并行待办：
 
