@@ -55,12 +55,17 @@ def launch(device, out):
     # Wait for the native ready message. First boot on a shared Mac can be slow.
     marker = Path(sim("get_app_container", device, BUNDLE, "data")) / "tmp/journal-ready"
     for attempt in range(2):
-        print(sim("launch", "--terminate-running-process", device, BUNDLE, "--wait-for-journal"))
+        process = subprocess.Popen(["xcrun", "simctl", "launch", "--console",
+                                    "--terminate-running-process", device, BUNDLE, "--wait-for-journal"])
         for _ in range(45):
+            if process.poll() is not None:
+                print(f"Launch process exited early ({process.returncode})")
+                break
             if marker.is_file():
                 time.sleep(2)
                 sim("io", device, "screenshot", str(out / "00-launch.png"))
                 sim("terminate", device, BUNDLE)
+                process.wait(timeout=30)
                 return
             time.sleep(1)
         sim("io", device, "screenshot", str(out / f"startup-timeout-{attempt}.png"))
@@ -77,13 +82,16 @@ def run(out, work):
     (out / "environment.json").write_text(json.dumps(metadata, indent=2))
     device = sim("create", "Journal CI", kind, runtime)
     try:
-        sim("boot", device)
         args = ["xcodebuild", "-quiet", "-project", "DontLoseIt.xcodeproj",
                 "-scheme", "DontLoseIt", "-configuration", "Debug",
                 "-destination", "platform=iOS Simulator,id=" + device, "-derivedDataPath", str(work)]
         subprocess.run([*args, "build"], cwd=ROOT, check=True)
+        bundle = work / "Build/Products/Debug-iphonesimulator/DontLoseIt.app"
+        if not (bundle / "app/index.html").is_file():
+            raise FileNotFoundError("Missing app folder in built application")
+        print(read("otool", "-L", str(bundle / "DontLoseIt"))[:1800])
         sim("bootstatus", device, "-b")
-        sim("install", device, str(work / "Build/Products/Debug-iphonesimulator/DontLoseIt.app"))
+        sim("install", device, str(bundle))
         launch(device, out)
         seed(device)
         result = work.parent / "Journal.xcresult"
@@ -101,9 +109,11 @@ def run(out, work):
             raise RuntimeError("UI finished without saving a complete journal")
         print("Verified 3 items and completed journal on disk.")
     except Exception:
-        subprocess.run(["xcrun", "simctl", "spawn", device, "log", "show", "--last", "4m",
+        for report in sorted((Path.home() / "Library/Logs/DiagnosticReports").glob("DontLoseIt*.ips"))[-2:]:
+            print(report.name, report.read_text(errors="replace")[:4600])
+        subprocess.run(["xcrun", "simctl", "spawn", device, "log", "show", "--last", "2m",
                         "--style", "compact", "--predicate",
-                        'process == "DontLoseIt" AND messageType IN {"Error","Fault"}'],
+                        'process == "DontLoseIt" OR (process == "SpringBoard" AND eventMessage CONTAINS "trial.DontLoseIt")'],
                        check=False, timeout=45)
         raise
     finally:
