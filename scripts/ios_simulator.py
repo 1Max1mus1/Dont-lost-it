@@ -31,7 +31,7 @@ def choose(devices, sdk):
                 options.append((version <= sdk, version, priority, model["name"], model["deviceTypeIdentifier"], runtime))
     if not options:
         raise RuntimeError("Install an iOS 17+ iPhone Simulator runtime in Xcode.")
-    return max(options)[2:]
+    return max(options)[-3:]
 
 
 def seed(device):
