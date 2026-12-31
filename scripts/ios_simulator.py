@@ -102,6 +102,9 @@ def run(out, work):
         tests = subprocess.run([*args, "-parallel-testing-enabled", "NO",
                                 "-resultBundlePath", str(result), "test"], cwd=ROOT)
         if result.exists():
+            if tests.returncode:
+                print(read("xcrun", "xcresulttool", "get", "test-results", "summary",
+                           "--path", str(result))[:3000])
             exported = work.parent / "exported"
             read("xcrun", "xcresulttool", "export", "attachments",
                  "--path", str(result), "--output-path", str(exported))

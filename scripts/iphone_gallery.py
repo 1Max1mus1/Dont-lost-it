@@ -10,6 +10,7 @@ import tempfile
 
 SCREENS = {
     "00-launch": "首页",
+    "00a-draft": "继续整理草稿",
     "01-list": "清单确认",
     "02-confirm": "开始前确认",
     "03-guard": "正在守护",

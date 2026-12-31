@@ -27,7 +27,21 @@ final class JournalUITests: XCTestCase {
             }
             return match
         }
-        func tap(_ label: String) throws { try button(label).tap() }
+        func tap(_ label: String) throws {
+            let control = try button(label)
+            // WKWebView's accessibility hit point can omit the top safe area.
+            // Its frame is in screen coordinates. Tap that frame in the app window.
+            Thread.sleep(forTimeInterval: 0.45)
+            let bounds = control.frame
+            let window = app.frame
+            let point = CGVector(dx: bounds.midX - window.minX, dy: bounds.midY - window.minY)
+            guard !bounds.isEmpty, window.contains(CGPoint(x: bounds.midX, y: bounds.midY)) else {
+                capture("99-failure")
+                throw NSError(domain: "Control outside viewport: " + label, code: 2)
+            }
+            print("Tap", label, point)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(point).tap()
+        }
         func page(_ name: String, _ label: String) throws {
             try button(label)
             // Let the sheet transition and first frame settle after the control appears.
@@ -35,6 +49,7 @@ final class JournalUITests: XCTestCase {
             capture(name)
         }
 
+        try page("00a-draft", "继续整理")
         try tap("继续整理")
         try page("01-list", "确认清单")
         try tap("确认清单")

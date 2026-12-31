@@ -908,8 +908,8 @@ dialog::backdrop {
   }
   #book:before {
     left: auto;
-    right: 31%;
-    width: 17px;
+    right: 26%;
+    width: 15px;
     height: 47px;
   }
   header,
