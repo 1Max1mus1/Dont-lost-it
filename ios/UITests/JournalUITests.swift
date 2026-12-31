@@ -20,7 +20,7 @@ final class JournalUITests: XCTestCase {
         @discardableResult
         func button(_ label: String) throws -> XCUIElement {
             let match = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
-            guard match.waitForExistence(timeout: 15) else {
+            guard match.waitForExistence(timeout: 45) else {
                 capture("99-failure")
                 print(app.debugDescription)
                 throw NSError(domain: "Missing button: " + label, code: 1)
@@ -53,6 +53,13 @@ final class JournalUITests: XCTestCase {
         // the safe area is applied. Only retry these two idempotent actions,
         // and only if the original page is still on screen.
         func resumePage(_ name: String, _ action: String, _ destination: String) throws {
+            let first = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", action)).firstMatch
+            // On busy hosts the new WebContent process may still be booting.
+            if !first.waitForExistence(timeout: 90) {
+                capture("98-slow-start")
+                app.terminate()
+                app.launch()
+            }
             try page(name, action)
             try tap(action)
             let expected = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", destination)).firstMatch

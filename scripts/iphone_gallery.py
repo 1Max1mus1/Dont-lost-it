@@ -20,6 +20,7 @@ SCREENS = {
     "06-journal": "今日手账",
     "07-preview": "分享预览",
     "08-library": "物品栏",
+    "98-slow-start": "启动超时诊断",
     "99-failure": "测试中断时的界面",
 }
 

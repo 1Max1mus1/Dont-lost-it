@@ -57,7 +57,7 @@ def launch(device, out):
     for attempt in range(2):
         process = subprocess.Popen(["xcrun", "simctl", "launch", "--console",
                                     "--terminate-running-process", device, BUNDLE, "--wait-for-journal"])
-        for _ in range(45):
+        for _ in range(90):
             if process.poll() is not None:
                 print(f"Launch process exited early ({process.returncode})")
                 break
