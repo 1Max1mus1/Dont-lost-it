@@ -12,7 +12,7 @@ BUNDLE = "org.example.trial.DontLoseIt"
 
 
 def read(*cmd):
-    return subprocess.check_output(cmd, cwd=ROOT, text=True).strip()
+    return subprocess.check_output(cmd, cwd=ROOT, encoding='utf-8').strip()
 
 
 def sim(*args):
@@ -51,6 +51,22 @@ def seed(device):
         stream.write(draft)
 
 
+def launch(device, out):
+    # Wait for the native ready message. First boot on a shared Mac can be slow.
+    marker = Path(sim("get_app_container", device, BUNDLE, "data")) / "tmp/journal-ready"
+    for attempt in range(2):
+        print(sim("launch", "--terminate-running-process", device, BUNDLE, "--wait-for-journal"))
+        for _ in range(45):
+            if marker.is_file():
+                time.sleep(2)
+                sim("io", device, "screenshot", str(out / "00-launch.png"))
+                sim("terminate", device, BUNDLE)
+                return
+            time.sleep(1)
+        sim("io", device, "screenshot", str(out / f"startup-timeout-{attempt}.png"))
+    raise RuntimeError("WebKit did not acknowledge the initial journal render")
+
+
 def run(out, work):
     out.mkdir(parents=True, exist_ok=False)
     sdk = tuple(map(int, read("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").split(".")))
@@ -68,10 +84,7 @@ def run(out, work):
         subprocess.run([*args, "build"], cwd=ROOT, check=True)
         sim("bootstatus", device, "-b")
         sim("install", device, str(work / "Build/Products/Debug-iphonesimulator/DontLoseIt.app"))
-        print(sim("launch", device, BUNDLE))
-        time.sleep(8)
-        sim("io", device, "screenshot", str(out / "00-launch.png"))
-        sim("terminate", device, BUNDLE)
+        launch(device, out)
         seed(device)
         result = work.parent / "Journal.xcresult"
         tests = subprocess.run([*args, "-parallel-testing-enabled", "NO",
@@ -87,6 +100,12 @@ def run(out, work):
         if saved["current"] or not saved["history"][0]["returned"] or len(saved["items"]) != 3:
             raise RuntimeError("UI finished without saving a complete journal")
         print("Verified 3 items and completed journal on disk.")
+    except Exception:
+        subprocess.run(["xcrun", "simctl", "spawn", device, "log", "show", "--last", "4m",
+                        "--style", "compact", "--predicate",
+                        'process == "DontLoseIt" AND messageType IN {"Error","Fault"}'],
+                       check=False, timeout=45)
+        raise
     finally:
         subprocess.run(["xcrun", "simctl", "shutdown", device], check=False)
         sim("delete", device)

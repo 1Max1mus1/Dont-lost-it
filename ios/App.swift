@@ -83,7 +83,14 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
         browser.isOpaque = false
         view.backgroundColor = UIColor(red: 0.97, green: 0.94, blue: 0.87, alpha: 1)
         view.addSubview(browser)
-        entry = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "app")!
+        guard let start = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "app") else {
+            let warning = UILabel(frame: view.bounds)
+            warning.textAlignment = .center
+            warning.text = "手账资源缺失，请重新安装。"
+            view.addSubview(warning)
+            return
+        }
+        entry = start
         watch.configure(browser)
         browser.loadFileURL(entry, allowingReadAccessTo: entry.deletingLastPathComponent())
     }
@@ -131,7 +138,16 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
                 }
             case "prepare": watch.prepare { point in reply(point,nil) }
             case "sync": reply(watch.sync(b),nil)
-            case "ready": watch.ready = true;watch.resume();reply(true,nil)
+            case "ready":
+                watch.ready = true
+                watch.resume()
+                reply(true,nil)
+                #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("--wait-for-journal") {
+                    let marker = FileManager.default.temporaryDirectory.appendingPathComponent("journal-ready")
+                    try? Data().write(to: marker, options: .atomic)
+                }
+                #endif
             case "share":
                 guard let base64 = b["image"] as? String, let data = Data(base64Encoded: base64),
                       let image = UIImage(data: data) else { reply(nil,"渲染失败");return }
