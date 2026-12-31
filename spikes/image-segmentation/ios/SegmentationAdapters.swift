@@ -1,6 +1,7 @@
 import UIKit
 import Vision
 import VisionKit
+import CoreImage
 
 struct StickerCandidate: Identifiable {
     let id = UUID()
@@ -31,12 +32,11 @@ protocol ImageSegmentationAdapter {
 @MainActor
 final class VisionSegmentationAdapter: ImageSegmentationAdapter {
     func analyze(_ image: UIImage) async throws -> [StickerCandidate] {
-        guard let cgImage = image.cgImage else { throw SegmentationSpikeError.invalidImage }
+        guard let cgImage = ROIImageProcessor.normalized(image)?.cgImage else { throw SegmentationSpikeError.invalidImage }
         let started = ContinuousClock.now
         return try await Task.detached(priority: .userInitiated) {
             let request = VNGenerateForegroundInstanceMaskRequest()
-            let orientation = CGImagePropertyOrientation(image.imageOrientation)
-            let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation)
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
             try handler.perform([request])
             guard let observation = request.results?.first as? VNInstanceMaskObservation else {
                 throw SegmentationSpikeError.noSubjects
@@ -44,10 +44,14 @@ final class VisionSegmentationAdapter: ImageSegmentationAdapter {
             let elapsed = ContinuousClock.now - started
             let milliseconds = max(1, Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))
             return try observation.allInstances.map { instance in
-                let output = try observation.generateMaskedImage(ofInstances: [instance], from: handler, croppedToInstancesExtent: true)
+                let output = try observation.generateMaskedImage(ofInstances: IndexSet(integer: instance), from: handler, croppedToInstancesExtent: true)
+                let ciImage = CIImage(cvPixelBuffer: output)
+                guard let rendered = CIContext().createCGImage(ciImage, from: ciImage.extent) else {
+                    throw SegmentationSpikeError.invalidImage
+                }
                 return StickerCandidate(
                     sourceIndex: instance,
-                    image: UIImage(cgImage: output),
+                    image: UIImage(cgImage: rendered),
                     elapsedMilliseconds: milliseconds
                 )
             }
@@ -64,7 +68,7 @@ final class VisionKitSegmentationAdapter: ImageSegmentationAdapter {
         let analysis = try await analyzer.analyze(image, configuration: ImageAnalyzer.Configuration([.imageSubject]))
         let interaction = ImageAnalysisInteraction()
         interaction.analysis = analysis
-        let subjects = interaction.subjects.sorted { $0.bounds.origin.x < $1.bounds.origin.x }
+        let subjects = await interaction.subjects.sorted { $0.bounds.origin.x < $1.bounds.origin.x }
         guard !subjects.isEmpty else { throw SegmentationSpikeError.noSubjects }
         let elapsed = ContinuousClock.now - started
         let milliseconds = max(1, Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))

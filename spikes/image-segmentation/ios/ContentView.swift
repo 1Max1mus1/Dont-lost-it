@@ -7,6 +7,7 @@ final class SegmentationSpikeModel: ObservableObject {
         case vision = "Vision 整图"
         case visionKit = "VisionKit 整图"
         case visionROI = "Vision 点选 ROI"
+        case sam2Backend = "SAM2 后端点提示"
         var id: String { rawValue }
     }
 
@@ -17,31 +18,45 @@ final class SegmentationSpikeModel: ObservableObject {
     @Published var isProcessing = false
     @Published var roiCenter = CGPoint(x: 0.5, y: 0.5)
     @Published var roiDiameter = 0.32
+    @Published var backendURL = "http://127.0.0.1:8765"
 
     var region: ROIRegion {
         ROIRegion(center: roiCenter, diameter: roiDiameter)
+    }
+
+    var usesPointPrompt: Bool {
+        adapter == .visionROI || adapter == .sam2Backend
     }
 
     func prepareImage(_ image: UIImage) {
         selectedImage = image
         candidates = []
         roiCenter = CGPoint(x: 0.5, y: 0.5)
-        status = adapter == .visionROI ? "点选照片中的目标物品，再开始分析" : "照片已选择，可以开始分析"
+        status = usesPointPrompt ? "点选照片中的目标物品，再开始分析" : "照片已选择，可以开始分析"
     }
 
     func updateROICenter(_ point: CGPoint) {
         roiCenter = point
         candidates = []
-        status = "ROI 已更新，开始分析后生成候选"
+        status = usesPointPrompt ? "目标点已更新，开始分析后生成候选" : "ROI 已更新，开始分析后生成候选"
     }
 
     func analyze(_ image: UIImage) async {
+        guard !isProcessing else { return }
+        let start = ContinuousClock.now
+        func elapsedMS() -> Int {
+            let parts = (ContinuousClock.now - start).components
+            return Int(parts.seconds * 1000 + parts.attoseconds / 1_000_000_000_000_000)
+        }
         isProcessing = true
         candidates = []
-        status = adapter == .visionROI ? "正在裁剪 ROI 并本地分析" : "正在本地分析，不会上传照片"
+        if adapter == .sam2Backend {
+            status = "正在通过实验后端分析，照片将发送到所填地址"
+        } else {
+            status = adapter == .visionROI ? "正在裁剪 ROI 并本地分析" : "正在本地分析，不会上传照片"
+        }
         defer { isProcessing = false }
         do {
-            let start = ContinuousClock.now
             switch adapter {
             case .vision:
                 candidates = try await VisionSegmentationAdapter().analyze(image)
@@ -49,11 +64,16 @@ final class SegmentationSpikeModel: ObservableObject {
                 candidates = try await VisionKitSegmentationAdapter().analyze(image)
             case .visionROI:
                 candidates = try await VisionROISegmentationAdapter(region: region).analyze(image)
+            case .sam2Backend:
+                guard let url = URL(string: backendURL), let scheme = url.scheme, ["http", "https"].contains(scheme) else {
+                    status = "请输入有效的后端地址，例如 http://192.168.x.x:8765"
+                    return
+                }
+                candidates = try await SAM2BackendSegmentationAdapter(baseURL: url, point: roiCenter).analyze(image)
             }
-            let elapsed = ContinuousClock.now - start
-            status = "发现 \(candidates.count) 个候选 · 总耗时 \(elapsed.components.seconds)s"
+            status = "发现 \(candidates.count) 个候选 · 端到端 \(elapsedMS()) ms"
         } catch {
-            status = "\(error.localizedDescription) 可重试或改用手动名称标签。"
+            status = "\(error.localizedDescription) · 失败耗时 \(elapsedMS()) ms，可重试。"
         }
     }
 }
@@ -121,7 +141,17 @@ struct ContentView: View {
                                 }
                             }
                         }
-                    Button(model.isProcessing ? "正在分析…" : "开始本地分析") {
+                    if model.adapter == .sam2Backend {
+                        TextField("SAM2 后端地址，例如 http://192.168.x.x:8765", text: $model.backendURL)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .textFieldStyle(.roundedBorder)
+                        Text("实验后端会收到所选照片，仅使用授权素材和可信网络。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(model.isProcessing ? "正在分析…" : model.adapter == .sam2Backend ? "开始后端分析" : "开始本地分析") {
                         guard let image = model.selectedImage else { return }
                         Task { await model.analyze(image) }
                     }
@@ -132,7 +162,7 @@ struct ContentView: View {
                 }
 
                 if let selectedImage = model.selectedImage {
-                    Section(model.adapter == .visionROI ? "点选目标并预览 ROI" : "原始照片") {
+                    Section(model.usesPointPrompt ? "点选目标并预览 ROI" : "原始照片") {
                         GeometryReader { geometry in
                             let mapping = AspectFitMapping(imageSize: selectedImage.size, viewSize: geometry.size)
                             ZStack(alignment: .topLeading) {
@@ -140,7 +170,7 @@ struct ContentView: View {
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: geometry.size.width, height: geometry.size.height)
-                                if model.adapter == .visionROI {
+                                if model.usesPointPrompt {
                                     let pixelRect = model.region.pixelRect(in: selectedImage.size)
                                     let normalizedRect = CGRect(
                                         x: pixelRect.origin.x / selectedImage.size.width,
@@ -158,7 +188,7 @@ struct ContentView: View {
                             .background(Color.black.opacity(0.08))
                             .contentShape(Rectangle())
                             .onTapGesture { location in
-                                guard model.adapter == .visionROI else { return }
+                                guard model.usesPointPrompt else { return }
                                 model.updateROICenter(mapping.normalizedPoint(for: location))
                             }
                         }
@@ -183,7 +213,7 @@ struct ContentView: View {
                                 .background(Color.secondary.opacity(0.12))
                             VStack(alignment: .leading) {
                                 Text("候选 \(candidate.sourceIndex)")
-                                Text("分析 \(candidate.elapsedMilliseconds) ms")
+                                Text(model.adapter == .sam2Backend ? "后端编码与推理 \(candidate.elapsedMilliseconds) ms" : "分析 \(candidate.elapsedMilliseconds) ms")
                                 Text("输出 \(Int(candidate.image.size.width)) × \(Int(candidate.image.size.height))")
                             }
                             .font(.footnote)
@@ -197,6 +227,11 @@ struct ContentView: View {
                         .font(.footnote)
                 }
             }
+            .onChange(of: model.adapter) { _, _ in
+                model.candidates = []
+                model.status = "已切换路径，请重新分析"
+            }
+            .disabled(model.isProcessing)
             .navigationTitle("抠图对照 Spike")
         }
     }

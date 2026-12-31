@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#faf6e9" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'"
+    />
+    <link rel="icon" href="data:," />
+    <title>随身手账 · Don't Lose It</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="book">
+      <header>
+        <button data-a="home" class="word" aria-label="Don’t Lose It 随身手账">
+          Don’t Lose It
+          <svg viewBox="0 0 36 32" aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linejoin="round"
+              d="M17 29Q-4 11 5 6Q11 2 16 15C22 -5 45 1 17 29ZM18 24L28 9M15 21l-6-9"
+            />
+          </svg>
+        </button>
+        <div id="tools"></div>
+      </header>
+      <aside id="diary" aria-label="手账日期"></aside>
+      <main id="page" aria-live="polite"></main>
+      <nav aria-label="手账与物品"></nav>
+    </div>
+    <dialog id="sheet"></dialog>
+    <div id="toast" role="status"></div>
+    <input hidden type="file" id="pick" accept="image/*" />
+    <script src="core.js"></script>
+    <script src="media.js"></script>
+    <script src="journal.js"></script>
+  </body>
+</html>
