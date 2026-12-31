@@ -49,8 +49,19 @@ final class JournalUITests: XCTestCase {
             capture(name)
         }
 
-        try page("00a-draft", "继续整理")
-        try tap("继续整理")
+        // A cold/restarted WebKit process can expose an initial frame before
+        // the safe area is applied. Only retry these two idempotent actions,
+        // and only if the original page is still on screen.
+        func resumePage(_ name: String, _ action: String, _ destination: String) throws {
+            try page(name, action)
+            try tap(action)
+            let expected = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", destination)).firstMatch
+            if !expected.waitForExistence(timeout: 5) {
+                try tap(action)
+            }
+            try button(destination)
+        }
+        try resumePage("00a-draft", "继续整理", "确认清单")
         try page("01-list", "确认清单")
         try tap("确认清单")
         try page("02-confirm", "先用手动核对")
@@ -62,8 +73,7 @@ final class JournalUITests: XCTestCase {
         // Check real file persistence by terminating the iOS process.
         app.terminate()
         app.launch()
-        try tap("我回来了")
-        try button("只是暂离")
+        try resumePage("04b-relaunch", "我回来了", "只是暂离")
         try tap("准备离开")
         try page("05-check", "确认其余普通物品")
         try tap("确认其余普通物品")

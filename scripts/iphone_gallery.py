@@ -15,6 +15,7 @@ SCREENS = {
     "02-confirm": "开始前确认",
     "03-guard": "正在守护",
     "04-away": "暂离",
+    "04b-relaunch": "重启后恢复暂离",
     "05-check": "离场核对",
     "06-journal": "今日手账",
     "07-preview": "分享预览",
