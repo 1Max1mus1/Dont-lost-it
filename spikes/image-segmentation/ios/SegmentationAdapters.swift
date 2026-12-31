@@ -65,8 +65,9 @@ final class VisionKitSegmentationAdapter: ImageSegmentationAdapter {
         guard ImageAnalyzer.isSupported else { throw SegmentationSpikeError.unsupported }
         let started = ContinuousClock.now
         let analyzer = ImageAnalyzer()
-        let analysis = try await analyzer.analyze(image, configuration: ImageAnalyzer.Configuration([.imageSubject]))
+        let analysis = try await analyzer.analyze(image, configuration: ImageAnalyzer.Configuration([.visualLookUp]))
         let interaction = ImageAnalysisInteraction()
+        interaction.preferredInteractionTypes = [.imageSubject]
         interaction.analysis = analysis
         let subjects = await interaction.subjects.sorted { $0.bounds.origin.x < $1.bounds.origin.x }
         guard !subjects.isEmpty else { throw SegmentationSpikeError.noSubjects }

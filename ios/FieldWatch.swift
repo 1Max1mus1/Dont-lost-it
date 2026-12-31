@@ -223,7 +223,7 @@ final class FieldWatch: NSObject, CLLocationManagerDelegate, UNUserNotificationC
         guard ready, !sending, let event = queue.first, let web else { return }
         sending = true
         web.callAsyncJavaScript("return await window.deviceEvent(event)", arguments:["event":event],
-                                in:nil, contentWorld:.page) { result in
+                                in: nil, in: .page) { result in
             self.sending = false
             if case .success(let response) = result, response as? Bool == true {
                 self.queue.removeFirst()

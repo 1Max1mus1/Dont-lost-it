@@ -1,6 +1,7 @@
 """Build the real app and photograph a disposable iPhone Simulator."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ def sim(*args):
     return read("xcrun", "simctl", *args)
 
 
-def choose(devices):
+def choose(devices, sdk):
     options = []
     for runtime, models in devices.items():
         if ".iOS-" not in runtime:
@@ -27,15 +28,33 @@ def choose(devices):
         for model in models:
             if version >= (17,) and model["name"].startswith("iPhone"):
                 priority = model["name"] in ("iPhone 16 Pro", "iPhone 17 Pro")
-                options.append((version, priority, model["name"], model["deviceTypeIdentifier"], runtime))
+                options.append((version <= sdk, version, priority, model["name"], model["deviceTypeIdentifier"], runtime))
     if not options:
         raise RuntimeError("Install an iOS 17+ iPhone Simulator runtime in Xcode.")
     return max(options)[2:]
 
 
+def seed(device):
+    # Generate only test labels with the app's own reducer. Never touch an existing journal.
+    draft = read("node", "-e", """
+        const {empty,apply} = require('./app/core');
+        const state = empty();
+        ['笔记本','耳机','学生证'].forEach((name, i) => {
+            apply(state, {kind:'add', item:{id:'test-'+i,name,important:i===2}});
+        });
+        console.log(JSON.stringify(state));
+    """)
+    container = Path(sim("get_app_container", device, BUNDLE, "data"))
+    journal = container / "Library/Application Support/LocalJournal/journal.json"
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    with journal.open("x", encoding="utf-8") as stream:
+        stream.write(draft)
+
+
 def run(out, work):
     out.mkdir(parents=True, exist_ok=False)
-    name, kind, runtime = choose(json.loads(sim("list", "devices", "available", "-j"))["devices"])
+    sdk = tuple(map(int, read("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").split(".")))
+    name, kind, runtime = choose(json.loads(sim("list", "devices", "available", "-j"))["devices"], sdk)
     metadata = dict(model=name, runtime=runtime, xcode=read("xcodebuild", "-version"),
                     commit=read("git", "rev-parse", "HEAD"))
     print(metadata)
@@ -53,6 +72,21 @@ def run(out, work):
         time.sleep(8)
         sim("io", device, "screenshot", str(out / "00-launch.png"))
         sim("terminate", device, BUNDLE)
+        seed(device)
+        result = work.parent / "Journal.xcresult"
+        tests = subprocess.run([*args, "-parallel-testing-enabled", "NO",
+                                "-resultBundlePath", str(result), "test"], cwd=ROOT)
+        if result.exists():
+            exported = work.parent / "exported"
+            read("xcrun", "xcresulttool", "export", "attachments",
+                 "--path", str(result), "--output-path", str(exported))
+            shutil.copytree(exported, out / "attachments")
+        tests.check_returncode()
+        saved = json.loads(Path(sim("get_app_container", device, BUNDLE, "data"),
+                                "Library/Application Support/LocalJournal/journal.json").read_text())
+        if saved["current"] or not saved["history"][0]["returned"] or len(saved["items"]) != 3:
+            raise RuntimeError("UI finished without saving a complete journal")
+        print("Verified 3 items and completed journal on disk.")
     finally:
         subprocess.run(["xcrun", "simctl", "shutdown", device], check=False)
         sim("delete", device)
@@ -60,4 +94,4 @@ def run(out, work):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        run(Path(sys.argv[1]).resolve(), Path(tmp))
+        run(Path(sys.argv[1]).resolve(), Path(tmp) / "BuildData")
