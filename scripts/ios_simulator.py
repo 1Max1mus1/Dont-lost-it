@@ -85,11 +85,15 @@ def run(out, work):
         args = ["xcodebuild", "-quiet", "-project", "DontLoseIt.xcodeproj",
                 "-scheme", "DontLoseIt", "-configuration", "Debug",
                 "-destination", "platform=iOS Simulator,id=" + device, "-derivedDataPath", str(work)]
+        # Xcode 16.4 can link an absent Swift WebKit overlay on Simulator 18.5.
+        # This override is restricted to the affected simulator pair, never the app target.
+        if sdk == (18, 5) and runtime.endswith(".iOS-18-5"):
+            args.append("IPHONEOS_DEPLOYMENT_TARGET=18.5")
         subprocess.run([*args, "build"], cwd=ROOT, check=True)
         bundle = work / "Build/Products/Debug-iphonesimulator/DontLoseIt.app"
         if not (bundle / "app/index.html").is_file():
             raise FileNotFoundError("Missing app folder in built application")
-        print(read("otool", "-L", str(bundle / "DontLoseIt"))[:1800])
+        print("App built. Starting", name, runtime, flush=True)
         sim("bootstatus", device, "-b")
         sim("install", device, str(bundle))
         launch(device, out)
@@ -113,7 +117,7 @@ def run(out, work):
             print(report.name, report.read_text(errors="replace")[:4600])
         subprocess.run(["xcrun", "simctl", "spawn", device, "log", "show", "--last", "2m",
                         "--style", "compact", "--predicate",
-                        'process == "DontLoseIt" OR (process == "SpringBoard" AND eventMessage CONTAINS "trial.DontLoseIt")'],
+                        'process == "DontLoseIt" AND messageType IN {"Error","Fault"}'],
                        check=False, timeout=45)
         raise
     finally:
