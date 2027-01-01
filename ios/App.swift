@@ -139,7 +139,11 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
         let tmp = FileManager.default.temporaryDirectory
         try? Data().write(to: tmp.appendingPathComponent("tour-ready"), options: .atomic)
         let run = """
-        await new Promise(r=>setTimeout(r,3500));
+        const channel = window.webkit.messageHandlers.guardApp;
+        while (!(await channel.postMessage({kind:'phase',phase:'waiting'}))) {
+            await new Promise(r=>setTimeout(r,250));
+        }
+        await new Promise(r=>setTimeout(r,1200));
         const bytes = Uint8Array.from(atob(picture),c=>c.charCodeAt(0));
         const file = new File([bytes],"desk.png",{type:"image/png"});
         return await photoTour(file,1,phase=>window.webkit.messageHandlers.guardApp.postMessage({kind:'phase',phase}));
@@ -168,6 +172,11 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
             case "phase":
                 guard ProcessInfo.processInfo.arguments.contains("--photo-tour"),
                       let phase = b["phase"] as? String else {reply(nil,"Test only");return}
+                if phase == "waiting" {
+                    let signal = FileManager.default.temporaryDirectory.appendingPathComponent("tour-recording")
+                    reply(FileManager.default.fileExists(atPath: signal.path),nil)
+                    return
+                }
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("tour-phase")
                 try Data(phase.utf8).write(to: url, options: .atomic)
                 reply(true,nil)
