@@ -10,15 +10,20 @@ concurrency:
   cancel-in-progress: true
 jobs:
   photo-tour:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Select installed Xcode 26
+        run: |
+          dir="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          test -d "$dir"
+          echo "DEVELOPER_DIR=$dir" >> "$GITHUB_ENV"
       - name: Record photo to journal in a clean simulator
         run: python3 -u scripts/photo_tour.py "$RUNNER_TEMP/photo-tour"
-      - name: Save unedited recording and checkpoints
+      - name: Save unedited recording and stage timings
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -28,12 +33,17 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   simulator:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Select installed Xcode 26
+        run: |
+          dir="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          test -d "$dir"
+          echo "DEVELOPER_DIR=$dir" >> "$GITHUB_ENV"
       - name: Build, boot a clean iPhone and capture screens
         run: python3 -u scripts/ios_simulator.py "$RUNNER_TEMP/iphone"
       - name: Save screenshots and diagnostics
@@ -45,11 +55,16 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   compare:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Select installed Xcode 26
+        run: |
+          dir="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          test -d "$dir"
+          echo "DEVELOPER_DIR=$dir" >> "$GITHUB_ENV"
       - name: Compile the separate Compare app
         run: xcodebuild -quiet -project DontLoseIt.xcodeproj -scheme Compare -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
