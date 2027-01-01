@@ -22,6 +22,31 @@ final class App: UIResponder, UIApplicationDelegate {
 }
 
 enum Cutout {
+    // Return compact instance IDs, never a second copy of the source photo.
+    static func instances(_ encoded: String) throws -> (Int, Int, String) {
+        guard let data = Data(base64Encoded: encoded), let cg = UIImage(data: data)?.cgImage else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let handler = VNImageRequestHandler(cgImage: cg, options: [:])
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        try handler.perform([request])
+        guard let observation = request.results?.first as? VNInstanceMaskObservation else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let mask = observation.instanceMask
+        CVPixelBufferLockBaseAddress(mask, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
+        guard CVPixelBufferGetPixelFormatType(mask) == kCVPixelFormatType_OneComponent8,
+              let base = CVPixelBufferGetBaseAddress(mask) else { throw CocoaError(.fileReadUnknown) }
+        let w = CVPixelBufferGetWidth(mask), h = CVPixelBufferGetHeight(mask)
+        var rows = Data(capacity: w * h)
+        for y in 0..<h {
+            let row = base.advanced(by: y * CVPixelBufferGetBytesPerRow(mask))
+            rows.append(row.assumingMemoryBound(to: UInt8.self), count: w)
+        }
+        return (w, h, rows.base64EncodedString())
+    }
+
     static func make(_ encoded: String, point: [Double]) throws -> String {
         guard let data = Data(base64Encoded: encoded), let cg = UIImage(data: data)?.cgImage,
               point.count == 2, point.allSatisfy({ (0...1).contains($0) }) else {
@@ -103,6 +128,34 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
         watch.ready = false
         webView.reload()
     }
+    #if targetEnvironment(simulator)
+    // The separate recording build contains the tour and a synthetic photo.
+    // Source and UI actions are never read from a URL or from user documents.
+    private func startTour() {
+        guard let scriptURL = Bundle.main.url(forResource: "photo-tour", withExtension: "js", subdirectory: "app"),
+              let script = try? String(contentsOf: scriptURL, encoding: .utf8),
+              let input = Bundle.main.url(forResource: "desk", withExtension: "png", subdirectory: "app"),
+              let png = try? Data(contentsOf: input) else { return }
+        let tmp = FileManager.default.temporaryDirectory
+        try? Data().write(to: tmp.appendingPathComponent("tour-ready"), options: .atomic)
+        let run = """
+        await new Promise(r=>setTimeout(r,3500));
+        const bytes = Uint8Array.from(atob(picture),c=>c.charCodeAt(0));
+        const file = new File([bytes],"desk.png",{type:"image/png"});
+        return await photoTour(file,1,phase=>window.webkit.messageHandlers.guardApp.postMessage({kind:'phase',phase}));
+        """
+        browser.callAsyncJavaScript(script + "\n" + run, arguments:["picture":png.base64EncodedString()],
+                                    in: nil, in: .page) { result in
+            let log: String
+            switch result {
+            case .success(let value): log = "ok " + String(describing: value)
+            case .failure(let error): log = "error " + String(describing: error)
+            }
+            try? Data(log.utf8).write(to: tmp.appendingPathComponent("tour-finish"), options: .atomic)
+        }
+    }
+    #endif
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, message.webView === browser, browser.url?.standardizedFileURL == entry.standardizedFileURL,
@@ -111,6 +164,14 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
         }
         do {
             switch kind {
+            #if targetEnvironment(simulator)
+            case "phase":
+                guard ProcessInfo.processInfo.arguments.contains("--photo-tour"),
+                      let phase = b["phase"] as? String else {reply(nil,"Test only");return}
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("tour-phase")
+                try Data(phase.utf8).write(to: url, options: .atomic)
+                reply(true,nil)
+            #endif
             case "read":
                 let url = try storeURL()
                 guard FileManager.default.fileExists(atPath: url.path) else { reply("",nil);return }
@@ -126,6 +187,16 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
                 try Data(json.utf8).write(to: storeURL(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 revision += 1
                 reply(true,nil)
+            case "instances":
+                let input = b["image"] as? String ?? ""
+                Task {
+                    do {
+                        let (w, h, data) = try await Task.detached(priority: .userInitiated) {
+                            try Cutout.instances(input)
+                        }.value
+                        reply(["width":w, "height":h, "data":data],nil)
+                    } catch { reply(nil,"未分出物品。") }
+                }
             case "cut":
                 let input = b["image"] as? String ?? "", point = b["point"] as? [Double] ?? []
                 Task {
@@ -143,6 +214,9 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
                 watch.resume()
                 reply(true,nil)
                 #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("--photo-tour") {
+                    startTour()
+                }
                 if ProcessInfo.processInfo.arguments.contains("--wait-for-journal") {
                     let marker = FileManager.default.temporaryDirectory.appendingPathComponent("journal-ready")
                     try? Data().write(to: marker, options: .atomic)

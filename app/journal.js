@@ -73,6 +73,7 @@ function error(e) {
 }
 function exit() {
   sheet.close();
+  sheet.replaceChildren();
   token++;
   photo = sticker = point = null;
 }
@@ -94,8 +95,11 @@ async function save(...events) {
     }
     exit();
     render();
-    if (old && !next.current && events[0].kind !== "discard")
+    if (old && !next.current && events[0].kind !== "discard") {
+      if (next.history[0].returned)
+        page.querySelector("article .stamp")?.classList.add("just-stamped");
       toast(next.history[0].returned ? "全员归队！已盖章" : "已保留待找回记录");
+    }
     if (feedback === "found")
       popup(
         "找回啦！",
@@ -846,9 +850,16 @@ document.addEventListener("click", (e) => {
 $("pick").onchange = async (e) => {
   if (!e.target.files.length) return;
   try {
+    const request = ++token;
+    const src = await ingest(e.target.files[0]);
+    if (request !== token) return;
     point = sticker = null;
-    photo = await ingest(e.target.files[0]);
-    capture();
+    photo = src;
+    try {
+      await cutPage(src, request);
+    } catch {
+      if (request === token && sheet.open) capture();
+    }
   } catch {
     error(Error("照片无法读取，请重试或手动添加。"));
   }
