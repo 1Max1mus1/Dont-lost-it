@@ -119,7 +119,13 @@ function paperShape(group, w) {
         }
       }
     }
-    if (!edge && queue.length < pixels.length * 0.12)
+    // A printed panel can resemble the desk (e.g. a portrait on an ID).
+    // Extend filling only on dense, card-like silhouettes, never open gaps.
+    const panel =
+      pixels.length > W * H * 0.49 &&
+      pixels.length + queue.length > W * H * 0.68 &&
+      queue.length < W * H * 0.22;
+    if (!edge && (panel || queue.length < pixels.length * 0.12))
       for (const p of queue) px.data[4 * p + 3] = 255;
   }
   m.putImageData(px, 0, 0);

@@ -68,6 +68,21 @@ async function photoTour(file, speed = 1, checkpoint = async () => {}) {
   if (paths.length !== 3)
     throw Error("Expected 3 objects, got " + paths.length);
   for (let i = 0; i < 3; i++) await tap('[data-piece="' + i + '"]', 1670);
+  // Validate actual pixels, not just the number of items in the journal.
+  const images = Array.from(document.querySelectorAll("#tray img"));
+  const sample = async (index, x, y) => {
+    const img = images[index];
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = 100;
+    c.height = 100;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, 100, 100);
+    return ctx.getImageData(x, y, 1, 1).data;
+  };
+  const [r, g, b, a] = await sample(2, 24, 56);
+  if (a < 200 || r - b < 35) throw Error("Card portrait missing from cutout");
+  if ((await sample(1, 50, 34))[3] > 40) throw Error("Headphone opening lost");
   await checkpoint("pieces");
   await tap("#review", 1350);
   await tap(".proof .line:last-child .star", 1050);
