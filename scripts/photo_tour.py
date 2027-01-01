@@ -72,7 +72,9 @@ def record(device, tmp, out):
         or movie.stat().st_size < 50000
     ):
         raise RuntimeError("Photo flow or video failed")
-    if not {"outlines", "pieces", "review", "guard"}.issubset(seen):
+    stages = ["handwriting", "outlines", "pieces", "review", "guard", "checklist",
+              "page", "cover", "previous", "today", "week"]
+    if [key for key in seen if key in stages] != stages:
         raise RuntimeError("Missing photo stages")
 
 
@@ -133,6 +135,12 @@ def run(out, work):
         sim("bootstatus", device, "-b")
         sim("install", device, str(bundle))
         container = Path(sim("get_app_container", device, BUNDLE, "data"))
+        # Two earlier dates are only for paging. Reject an existing journal.
+        prior = json.loads(read("node", "tests/tour-history.cjs"))
+        journal = container / "Library/Application Support/LocalJournal/journal.json"
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        with journal.open("x", encoding="utf-8") as stream:
+            json.dump(prior, stream, ensure_ascii=False)
         tmp = container / "tmp"
         for attempt in range(2):
             sim("launch", "--terminate-running-process", device, BUNDLE, "--photo-tour")
@@ -148,16 +156,17 @@ def run(out, work):
             raise RuntimeError("No launch marker")
         print("Recording", name)
         record(device, tmp, out)
-        saved = json.loads(
-            (
-                container / "Library/Application Support/LocalJournal/journal.json"
-            ).read_text()
-        )
+        saved = json.loads(journal.read_text(encoding="utf-8"))
+        if (saved["history"][1:] != prior["history"]
+                or len({s["day"] for s in saved["history"]}) != 3):
+            raise RuntimeError("Unexpected changes to previous pages")
         history = saved["history"][0]
         items = history["items"]
         if (
             saved["current"]
             or not history["returned"]
+            or history["place"] != "图书馆 · 窗边"
+            or [x["id"] for x in items[:2]] != ["demo-0", "demo-1"]
             or len(items) != 3
             or not items[-1]["important"]
             or len({x["sticker"] for x in items}) != 3

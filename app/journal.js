@@ -90,14 +90,31 @@ async function save(...events) {
     await db.write(next);
     state = next;
     if (old && !next.current) {
-      tab = "home";
+      tab = "reading";
       selected = old.day;
+    }
+    if (tab === "draft" && !next.draft.length) tab = "home";
+    if (
+      events[0].kind === "deleteHistory" &&
+      !next.history.some((h) => h.day === selected)
+    ) {
+      const book = Notebook.bind(next.history);
+      selected = (book.before(selected) || book.after(selected))?.key || day();
+      tab = book.pages.length ? "reading" : "home";
     }
     exit();
     render();
     if (old && !next.current && events[0].kind !== "discard") {
+      const latest = Array.from(page.querySelectorAll(".edit-entry"))
+        .find((el) => el.dataset.id === old.id)
+        ?.closest("article");
       if (next.history[0].returned)
-        page.querySelector("article .stamp")?.classList.add("just-stamped");
+        latest?.querySelector(".stamp")?.classList.add("just-stamped");
+      const rect = latest?.getBoundingClientRect();
+      if (rect && (rect.top < 0 || rect.bottom > innerHeight - 70))
+        latest.scrollIntoView({
+          block: rect.height > innerHeight - 70 ? "start" : "center",
+        });
       toast(next.history[0].returned ? "全员归队！已盖章" : "已保留待找回记录");
     }
     if (feedback === "found")
@@ -223,58 +240,48 @@ function introduction(compact) {
       ${btn("add", sketch("pencil") + "<span>手写添加</span>")}
     </div></section>`;
 }
-function home() {
-  const g = state.current,
-    today = day() === selected;
-  const sessions = state.history.filter((x) => x.day === selected);
+function home(book, reading) {
+  const today = selected === day(),
+    g = state.current;
   const pending = state.history.flatMap((h) =>
-    h.items
-      .filter((x) => x.status === "missing" && !x.found)
-      .map((x) => ({ ...x, session: h.id, day: h.day })),
+    reading && h.day === selected
+      ? []
+      : h.items
+          .filter((x) => x.status === "missing" && !x.found)
+          .map((x) => ({ name: x.name, id: x.id, session: h.id, day: h.day })),
   );
-  const current =
-    tab === "draft" && state.draft.length
-      ? editor()
-      : state.draft.length
-        ? `<div class="card"><h2>未完成的草稿</h2>${pile(state.draft)}<p>尚未守护</p>${main("draft", "继续整理")}${btn("discard", "丢弃草稿", "red")}</div>`
-        : introduction(sessions.length || pending.length);
-  return (
-    (today ? (g ? '<div class="card">' + active(g) + "</div>" : current) : "") +
-    (today && pending.length
-      ? "<hr><h2>待找回</h2>" +
-        pending
-          .map((x) =>
-            sub("past", esc(x.name) + " · " + x.day, x.session + ":" + x.id),
-          )
-          .join("")
-      : "") +
-    (sessions.length
-      ? '<hr><div class="between"><h2>手账记录</h2>' +
-        btn("share", "分享本日", "secondary") +
-        "</div>"
-      : !today
-        ? "<p>这一天还没有手账。</p>"
-        : "") +
-    sessions
-      .map(
-        (
-          h,
-        ) => `<article class="card"><div class="between"><span>${time(h.start)} – ${time(h.ended)} ${esc(h.place || "")}</span><span class="stamp">${h.returned ? "全员归队" : h.items.some((x) => x.status === "missing" && !x.found) ? "待找回" : "已找回"}</span></div>${pile(h.items)}
- ${h.items
-   .filter((x) => x.status === "missing")
-   .map((x) =>
-     x.found
-       ? `<p>${esc(x.name)} · 已找回 ${day(x.found)}</p>`
-       : sub("past", "寻找 " + esc(x.name), h.id + ":" + x.id),
-   )
-   .join("")}
- ${btn("deleteHistory", "删除记录", "red", h.id)}</article>`,
-      )
-      .join("") +
-    (today && state.history.length
-      ? `<p class="tally"><small>累计守护 ${state.history.length} 次　 /　全员归队 ${state.history.filter((x) => x.returned).length} 次</small></p>`
-      : "")
-  );
+  let content = "";
+  if (reading) {
+    content = Notebook.leaf(book, selected, today ? pending : []);
+    if (!today || g || state.draft.length)
+      content += btn(
+        state.draft.length && !g ? "draft" : "home",
+        g ? "返回当前守护" : state.draft.length ? "继续今天的记录" : "回到今天",
+        "return-day full",
+      );
+    else content += introduction(true);
+  } else if (g) content = '<div class="card">' + active(g) + "</div>";
+  else if (state.draft.length)
+    content =
+      tab === "draft"
+        ? editor()
+        : `<div class="card"><h2>未完成的草稿</h2>${pile(state.draft)}<p>尚未守护</p>${main("draft", "继续整理")}${btn("discard", "丢弃草稿", "red")}</div>`;
+  else content = introduction(pending.length);
+  if (!reading && today && pending.length)
+    content +=
+      "<hr><h2>待找回</h2>" +
+      pending
+        .map((x) =>
+          sub("past", esc(x.name) + " · " + x.day, x.session + ":" + x.id),
+        )
+        .join("");
+  if (!reading && book.pages.length && !g && tab !== "draft")
+    content += btn(
+      "cover",
+      icon("book") + " 翻开手账本　·　已记 " + book.pages.length + " 天",
+      "open-archive full",
+    );
+  return content;
 }
 function library() {
   return (
@@ -303,11 +310,33 @@ function library() {
 }
 function render() {
   if (!state) return;
-  $("tools").innerHTML =
-    btn("calendar", icon("date")) + btn("settings", icon("settings"));
-  ["查看日历", "设置"].forEach((x, i) =>
-    $("tools").children[i].setAttribute("aria-label", x),
-  );
+  const book = Notebook.bind(state.history);
+  const reading =
+    tab === "reading" ||
+    (tab === "home" &&
+      !state.current &&
+      !state.draft.length &&
+      !!book.find(selected));
+  const cover = tab === "cover";
+  $("book").classList.toggle("reading", reading);
+  $("book").classList.toggle("closed", cover);
+  const tools = $("tools");
+  tools.innerHTML =
+    (!cover && book.pages.length
+      ? btn("cover", icon("book") + (reading ? " 封面" : ""))
+      : "") +
+    btn("calendar", icon("date") + (reading ? " 目录" : "")) +
+    (reading && book.find(selected)
+      ? btn("share", "分享本日", "share-day")
+      : "") +
+    btn("settings", icon("settings"));
+  tools
+    .querySelector("[data-a=calendar]")
+    .setAttribute("aria-label", "查看日历");
+  tools.querySelector("[data-a=settings]").setAttribute("aria-label", "设置");
+  tools
+    .querySelector("[data-a=cover]")
+    ?.setAttribute("aria-label", "手账本封面");
   $("book").classList.toggle(
     "opening",
     tab === "home" &&
@@ -329,7 +358,11 @@ function render() {
     $("diary").innerHTML = diary();
     lastDiary = days;
   }
-  page.innerHTML = tab === "library" ? library() : home();
+  page.innerHTML = cover
+    ? Notebook.cover(book)
+    : tab === "library"
+      ? library()
+      : home(book, reading);
   document.querySelector("nav").innerHTML =
     btn("home", icon("book") + "手账", tab !== "library" ? "on" : "") +
     btn("library", icon("bag") + "物品栏", tab === "library" ? "on" : "");
@@ -470,25 +503,49 @@ async function action(a, id) {
       render();
       window.scrollTo(0, 0);
       break;
+    case "cover":
+      exit();
+      tab = "cover";
+      render();
+      window.scrollTo(0, 0);
+      break;
     case "calendar":
       popup(
-        "手账日历",
-        '<input type="date" id="date" value="' +
-          selected +
-          '">' +
-          main("date", "查看当天") +
-          [...new Set(state.history.map((x) => x.day))]
-            .map((d) => sub("date", d, d))
-            .join(""),
+        "手账目录",
+        Notebook.contents(Notebook.bind(state.history), selected),
       );
       break;
-    case "date":
-      selected = id || $("date").value || day();
-      window.scrollTo(0, 0);
-      tab = "home";
+    case "week":
+      popup("这一周", Notebook.spread(Notebook.bind(state.history), selected));
+      break;
+    case "entryMenu": {
+      const h = state.history.find((x) => x.id === id);
+      if (h)
+        popup(
+          "这次守护",
+          `<p>${h.day}　${time(h.start)} – ${time(h.ended)}</p>` +
+            btn("deleteHistory", "删除记录", "red full", h.id),
+        );
+      break;
+    }
+    case "turn":
+    case "date": {
+      const key = id || $("date")?.value || day();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) throw Error("请选择有效日期。");
+      const opening = tab === "cover";
+      const direction = key < selected ? "backward" : "forward";
+      const book = Notebook.bind(state.history);
+      selected = key;
+      tab = key === day() && !book.find(key) ? "home" : "reading";
       exit();
       render();
+      window.scrollTo(0, 0);
+      if (a === "turn" || opening)
+        page
+          .querySelector(".leaf")
+          ?.classList.add(opening ? "forward" : direction);
       break;
+    }
     case "settings":
       popup(
         "设置与隐私",
@@ -946,6 +1003,45 @@ async function init() {
   await tick();
   setInterval(() => tick().catch(error), 10000);
 }
+let swipe;
+page.addEventListener(
+  "touchstart",
+  (e) => {
+    const leaf = e.target.closest(".leaf");
+    const t = e.touches[0];
+    swipe =
+      leaf &&
+      !sheet.open &&
+      e.touches.length === 1 &&
+      !e.target.closest("button,input,select")
+        ? { leaf, x: t.clientX, y: t.clientY }
+        : null;
+  },
+  { passive: true },
+);
+page.addEventListener("touchcancel", () => (swipe = null));
+page.addEventListener(
+  "touchend",
+  (e) => {
+    const origin = swipe;
+    swipe = null;
+    if (
+      !origin ||
+      !origin.leaf.isConnected ||
+      saving ||
+      sheet.open ||
+      e.touches.length
+    )
+      return;
+    const t = e.changedTouches[0],
+      dx = t.clientX - origin.x,
+      dy = t.clientY - origin.y;
+    if (Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    const buttons = origin.leaf.querySelectorAll("[data-a=turn]");
+    buttons[dx < 0 ? 1 : 0]?.click();
+  },
+  { passive: true },
+);
 init().catch((e) => {
   page.textContent = "手账载入失败：" + e.message;
 });

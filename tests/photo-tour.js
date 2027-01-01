@@ -1,4 +1,5 @@
-// Only copied to the disposable Simulator build. No saved stickers or masks.
+// Disposable simulator only. Past pages are fixtures. Today's three stickers
+// are all cut from the selected image and verified against the live tray.
 async function photoTour(file, speed = 1, checkpoint = async () => {}) {
   const wait = (ms) =>
     new Promise((resolve) => setTimeout(resolve, ms * speed));
@@ -14,7 +15,14 @@ async function photoTour(file, speed = 1, checkpoint = async () => {}) {
   };
   const tap = async (selector, pause = 1100) => {
     const el = await find(selector);
-    if (el.getBoundingClientRect().bottom > innerHeight - 15) {
+    const bounds = el.getBoundingClientRect();
+    const bottom = el.closest("dialog")
+      ? innerHeight - 15
+      : Math.min(
+          innerHeight - 15,
+          document.querySelector("nav").getBoundingClientRect().top,
+        );
+    if (bounds.bottom > bottom || bounds.top < 0) {
       el.scrollIntoView({ block: "center", behavior: "smooth" });
       await wait(550);
     }
@@ -52,6 +60,16 @@ async function photoTour(file, speed = 1, checkpoint = async () => {}) {
   };
   await find('[data-a="photo"]');
   await document.fonts.ready;
+  const handwriting = await document.fonts.load(
+    "18px Ink",
+    "今天带了什么手账回顾",
+  );
+  if (
+    !handwriting.length ||
+    handwriting.some((face) => face.status !== "loaded")
+  )
+    throw Error("Handwritten font missing");
+  await checkpoint("handwriting");
   await wait(1400);
   // Simulate the picker returning an image. All subsequent UI actions use app controls.
   const pick = document.getElementById("pick"),
@@ -84,17 +102,70 @@ async function photoTour(file, speed = 1, checkpoint = async () => {}) {
   if (a < 200 || r - b < 35) throw Error("Card portrait missing from cutout");
   if ((await sample(1, 50, 34))[3] > 40) throw Error("Headphone opening lost");
   await checkpoint("pieces");
+  const cutouts = images.map((img) => img.src);
   await tap("#review", 1350);
+  for (const i of [0, 1]) {
+    const link = await find(`.proof .line:nth-child(${i + 1}) select`);
+    link.value = "demo-" + i;
+    link.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait(670);
+  }
   await tap(".proof .line:last-child .star", 1050);
   await checkpoint("review");
   await tap("#paste", 1360);
+  const place = await find("#place");
+  for (const c of "图书馆 · 窗边") {
+    place.value += c;
+    place.dispatchEvent(new Event("input", { bubbles: true }));
+    await wait(145);
+  }
+  await wait(600);
   await tap('[data-a="start"]', 2300);
   await checkpoint("guard");
   await tap('[data-a="check"]', 1400);
+  await checkpoint("checklist");
   await tap('[data-a="bulk"]', 1100);
   await tap('[data-a="pack"]', 1400);
   await find("article.card .stamp");
-  await wait(3500);
+  const shown = Array.from(
+    document.querySelectorAll("article.entry .piece img"),
+  );
+  if (shown.length !== 3 || shown.some((img, i) => img.src !== cutouts[i]))
+    throw Error("Page differs from cutouts");
+  const current = document.querySelector(".leaf").getAttribute("aria-label");
+  const result = document.querySelector("article.card").innerText;
   await checkpoint("page");
-  return method + " " + document.querySelector("article.card").innerText;
+  await wait(4050);
+  await tap('#tools [data-a="cover"]', 2150);
+  await checkpoint("cover");
+  await tap(".open-book", 1450);
+  await tap('.folio [data-a="turn"]:first-child', 2350);
+  await find("article.entry + article.entry");
+  const earlier = document.querySelector(".leaf").getAttribute("aria-label");
+  if (earlier === current) throw Error("Page did not turn");
+  await checkpoint("previous");
+  await tap('.folio [data-a="turn"]:last-child', 1650);
+  if (document.querySelector(".leaf").getAttribute("aria-label") !== current)
+    throw Error("Wrong return date");
+  await checkpoint("today");
+  await tap(".week-tab", 1300);
+  const week = await find(".week-insert");
+  if (
+    week.querySelectorAll(".specimens .piece").length < 3 ||
+    !week.querySelector('[aria-current="date"]:enabled')
+  )
+    throw Error("Incomplete weekly insert");
+  await checkpoint("week");
+  await wait(4150);
+  return (
+    method +
+    " " +
+    current +
+    " " +
+    result +
+    " | " +
+    earlier +
+    " | " +
+    week.innerText
+  );
 }

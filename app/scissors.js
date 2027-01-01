@@ -377,7 +377,7 @@ async function cutPage(src, request) {
     const selected = chosen();
     popup(
       "今天带了这些",
-      `<p>共 ${selected.length} 件 · 点名字修改，重要物品点星标。</p>
+      `<p>共 ${selected.length} 件 · 点名称修改，重要物品点星。</p>
    <section class="proof">${selected
      .map(
        (p) => `<div class="line">${thumb(p)}
