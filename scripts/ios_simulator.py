@@ -35,12 +35,16 @@ def choose(devices, sdk):
 
 
 def seed(device):
-    # Generate only test labels with the app's own reducer. Never touch an existing journal.
+    # Use only cutouts from the synthetic test scene, never source photos.
     draft = read("node", "-e", """
         const {empty,apply} = require('./app/core');
         const state = empty();
-        ['笔记本','耳机','学生证'].forEach((name, i) => {
-            apply(state, {kind:'add', item:{id:'test-'+i,name,important:i===2}});
+        const fs = require('node:fs');
+        const items = [['笔记本','notebook'],['耳机','headphones'],['学生证','card']];
+        items.forEach(([name, file], i) => {
+            const png = fs.readFileSync('./tests/fixtures/stickers/' + file + '.png');
+            const sticker = 'data:image/png;base64,' + png.toString('base64');
+            apply(state, {kind:'add', item:{id:'test-'+i,name,sticker,important:i===2}});
         });
         console.log(JSON.stringify(state));
     """)
@@ -49,6 +53,7 @@ def seed(device):
     journal.parent.mkdir(parents=True, exist_ok=True)
     with journal.open("x", encoding="utf-8") as stream:
         stream.write(draft)
+    return {x["id"]: x["sticker"] for x in json.loads(draft)["draft"]}
 
 
 def launch(device, out):
@@ -97,7 +102,7 @@ def run(out, work):
         sim("bootstatus", device, "-b")
         sim("install", device, str(bundle))
         launch(device, out)
-        seed(device)
+        expected = seed(device)
         result = work.parent / "Journal.xcresult"
         tests = subprocess.run([*args, "-parallel-testing-enabled", "NO",
                                 "-resultBundlePath", str(result), "test"], cwd=ROOT)
@@ -114,7 +119,10 @@ def run(out, work):
                                 "Library/Application Support/LocalJournal/journal.json").read_text())
         if saved["current"] or not saved["history"][0]["returned"] or len(saved["items"]) != 3:
             raise RuntimeError("UI finished without saving a complete journal")
-        print("Verified 3 items and completed journal on disk.")
+        for items in (saved["items"], saved["history"][0]["items"]):
+            if {x["id"]: x.get("sticker") for x in items} != expected:
+                raise RuntimeError("Saved sticker missing or attached to the wrong item")
+        print("Verified 3 sticker identities in the library and completed journal on disk.")
     except Exception:
         for report in sorted((Path.home() / "Library/Logs/DiagnosticReports").glob("DontLoseIt*.ips"))[-2:]:
             print(report.name, report.read_text(errors="replace")[:4600])

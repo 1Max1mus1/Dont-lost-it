@@ -81,7 +81,7 @@ main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),
 main a{{text-align:center;text-decoration:none}}img{{display:block;width:100%;margin-bottom:10px;box-shadow:0 3px 16px #44392c1f}}
 </style><h1>随身手账 · iOS 模拟器截图</h1>{device} · {version} ·
 <a href="{html.escape(run["url"], quote=True)}">{html.escape(meta["commit"][:7])} · {status}</a>
-<p>点击画面查看原图。首页为首次启动，流程使用示例物品和手动核对。</p>
+<p>点击画面查看原图。首页为首次启动，流程使用示例物品和手动核对。贴纸由测试草稿提供，未测试手机端抠图。</p>
 <main>{''.join(cards)}</main></html>"""
     (output / "index.html").write_text(report, encoding="utf-8")
     print(f"{len(cards)} original screenshots: {output / 'index.html'}")

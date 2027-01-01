@@ -117,16 +117,18 @@ async function border(src) {
 }
 async function cut(src, p) {
   const payload = { image: src.split(",")[1], point: [p.x, p.y] };
-  if (native) return "data:image/png;base64," + (await bridge("cut", payload));
+  const png = (bytes) => "data:image/png;base64," + bytes;
+  if (native) return [png(await bridge("cut", payload))];
   const result = await fetch("/segment", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, alternatives: true }),
     signal: AbortSignal.timeout(45000),
   });
   if (!result.ok)
     throw new Error("本机未开启分割模型，请改用方框剪贴或手写标签。");
-  return "data:image/png;base64," + (await result.json()).sticker;
+  const { sticker, alternatives = [] } = await result.json();
+  return [sticker, ...alternatives].map(png);
 }
 async function poster(day, items) {
   // Draw the same local lettering on the share card. No DOM capture or scene photo.

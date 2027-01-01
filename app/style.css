@@ -683,6 +683,43 @@ hr {
   color: #5a422b;
   border: 2px solid #fffdf8;
 }
+.checklist-item {
+  gap: clamp(12px, 4vw, 22px);
+}
+.checklist-item .item {
+  flex: none;
+  width: clamp(72px, 22vw, 94px);
+  height: clamp(72px, 21vw, 90px);
+  transform: rotate(3deg);
+}
+.checklist-item:nth-child(even) .item {
+  transform: rotate(-4deg);
+}
+.outlines {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 15px;
+}
+.outlines button {
+  flex: none;
+  padding: 3px;
+  border: 2px solid transparent;
+}
+.outlines [aria-pressed="true"] {
+  border-color: #435e47;
+  background: #dce6ce;
+}
+.outlines img {
+  display: block;
+  width: clamp(44px, 14vw, 60px);
+  height: clamp(44px, 14vw, 60px);
+  object-fit: contain;
+}
+.preview:has(+ .outlines) {
+  max-height: 26svh;
+}
 .pile {
   display: flex;
   flex-wrap: wrap;

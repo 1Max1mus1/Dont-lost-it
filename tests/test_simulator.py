@@ -31,6 +31,9 @@ class DriverTests(unittest.TestCase):
             self.assertEqual(len(state["draft"]), 3)
             self.assertEqual(sum(x["important"] for x in state["draft"]), 1)
             self.assertTrue(all("source" not in x for x in state["draft"]))
+            stickers = {x.get("sticker", "") for x in state["draft"]}
+            self.assertEqual(len(stickers), 3)
+            self.assertTrue(all(s.startswith("data:image/png;base64,iVBOR") for s in stickers))
             self.assertIsNone(state["current"])
             with self.assertRaises(FileExistsError):
                 driver.seed("fake")

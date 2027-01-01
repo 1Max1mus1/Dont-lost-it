@@ -158,7 +158,7 @@ function active(g) {
       .map(
         (
           x,
-        ) => `<div class="line">${thumb(x)}<div class="grow"><strong>${x.important ? "★ " : ""}${esc(x.name)}</strong>
+        ) => `<div class="line checklist-item">${thumb(x)}<div class="grow"><strong>${x.important ? "★ " : ""}${esc(x.name)}</strong>
  ${x.status === "packed" ? '<b class="green">✓ 已带走</b>' : x.status === "missing" ? btn("evidence", "待找回 · 看记录", "red", x.id) + btn("pack", "找到了", "secondary", x.id) : btn("pack", "已带走", "secondary", x.id) + btn("missing", "还没找到", "red", x.id)}</div></div>`,
       )
       .join("") +
@@ -340,16 +340,41 @@ function checklist(items) {
 }
 const chosen = () =>
   Array.from(sheet.querySelectorAll(":checked"), (x) => x.value);
-function addForm(withPhoto) {
+function addForm(choices = []) {
+  const withPhoto = choices.length > 0;
+  sticker = choices[0];
   const opts = state.items.filter((x) => !list().some((y) => x.id === y.id));
   popup(
     "确认物品",
     `${withPhoto ? '<img class="preview" src="' + sticker + '" alt="贴纸">' : ""}
+ ${choices.length > 1 ? '<div class="outlines" role="group" aria-label="选一个完整的轮廓"></div>' : ""}
  ${opts.length ? '<label>物品身份<select id="match"><option value="">创建新物品</option>' + opts.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") + "</select></label>" : ""}
  <label>物品名称<input id="name" maxlength="25" placeholder="例如 降噪耳机"></label><label class="row"><input type="checkbox" id="important">重要，离开时逐件确认</label>` +
       main("confirm", "加入清单") +
       (withPhoto ? sub("recut", "重新剪贴") : ""),
   );
+  if (choices.length > 1) {
+    const group = sheet.querySelector(".outlines");
+    group.textContent = "选完整的物品";
+    choices.forEach((src, index) => {
+      const option = document.createElement("button");
+      option.setAttribute("aria-label", "轮廓 " + (index + 1));
+      option.setAttribute("aria-pressed", String(index === 0));
+      const img = new Image();
+      img.src = src;
+      img.alt = "";
+      option.append(img);
+      option.onclick = () => {
+        group
+          .querySelector('[aria-pressed="true"]')
+          .setAttribute("aria-pressed", "false");
+        option.setAttribute("aria-pressed", "true");
+        sticker = src;
+        sheet.querySelector(".preview").src = src;
+      };
+      group.append(option);
+    });
+  }
   if ($("match"))
     $("match").onchange = (e) => {
       const x = opts.find((y) => y.id === e.target.value);
@@ -361,7 +386,7 @@ function addForm(withPhoto) {
 function capture() {
   popup(
     "点选物品",
-    `<p>点物品中心，可调整方框大小。${native ? "智能剪贴使用设备上的 Vision。" : available ? "智能剪贴使用本机 SAM 2。" : "可用方框直接剪贴。"}</p>
+    `<p>点物品主体，避开花纹和文字。手动剪贴时可调整方框。${native ? "智能剪贴使用设备上的 Vision。" : available ? "智能剪贴使用本机 SAM 2。" : "可用方框直接剪贴。"}</p>
  <div class="scene"><img id="source" alt="本次照片" src="${photo}"><div class="reticle"></div></div>
  <label>方框大小<input id="size" type="range" min="10" max="80" value="${Math.round(ratio * 100)}"></label>` +
       (available ? main("ai", "智能剪贴") : "") +
@@ -512,7 +537,7 @@ async function action(a, id) {
       break;
     case "add":
       sticker = photo = point = null;
-      addForm(false);
+      addForm();
       break;
     case "confirm": {
       const item = {
@@ -564,12 +589,10 @@ async function action(a, id) {
       const raw = crop($("source"), center, ratio, 380);
       popup("剪贴中…", "<p>正在处理本次照片。</p>" + sub("recut", "返回调整"));
       try {
-        const src = await border(
-          a === "box" ? raw : await cut(original, center),
-        );
+        const masks = a === "box" ? [raw] : await cut(original, center);
+        const choices = await Promise.all(masks.map(border));
         if (token !== request || !sheet.open) return;
-        sticker = src;
-        addForm(true);
+        addForm(choices);
       } catch (e) {
         if (token === request) {
           capture();
