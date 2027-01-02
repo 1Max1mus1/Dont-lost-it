@@ -115,10 +115,10 @@ async function border(src) {
   c.drawImage(img, 10, 10, w, h);
   return c.canvas.toDataURL();
 }
-async function cut(src, p) {
+async function cut(src, p, focused = false) {
   const payload = { image: src.split(",")[1], point: [p.x, p.y] };
   const png = (bytes) => "data:image/png;base64," + bytes;
-  if (native) return [png(await bridge("cut", payload))];
+  if (native) return [png(await bridge("cut", { ...payload, focused }))];
   const result = await fetch("/segment", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -175,7 +175,7 @@ async function poster(day, items) {
   );
   ctx.fillStyle = "#efc55273";
   ctx.fillRect(597, 146, 235, 24);
-  write("随身手账", 609, 159, "53px Ink,serif");
+  write("一样不落", 609, 159, "53px Ink,serif");
   ctx.fillStyle = "#8f745c88";
   ctx.fillRect(68, 239, 764, 2);
   ctx.textAlign = "center";

@@ -1,4 +1,4 @@
-name: Photo recording on macOS 15
+name: iPhone tests
 on:
   push:
   pull_request:
@@ -9,24 +9,23 @@ concurrency:
   group: iphone-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  photo-tour:
+  device:
+    if: startsWith(github.ref, 'refs/heads/codex/iphone-device-') && github.event_name != 'pull_request'
     runs-on: macos-15-intel
-    timeout-minutes: 18
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Record photo to journal in a clean simulator
+      - name: Build unsigned iPhoneOS app and verify binary and web resources
         run: |
           export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
           xcodebuild -version
-          python3 -u scripts/photo_tour.py "$RUNNER_TEMP/photo-tour"
-      - name: Save unedited recording and checkpoints
-        if: always()
-        uses: actions/upload-artifact@v4
+          python3 scripts/iphone_device.py --build "$RUNNER_TEMP/device"
+      - uses: actions/upload-artifact@v4
         with:
-          path: ${{ runner.temp }}/photo-tour
-          name: Photo-${{ github.sha }}
+          path: ${{ runner.temp }}/device/DontLoseIt-unsigned.ipa
+          name: Device-${{ github.sha }}
           retention-days: 7
           compression-level: 0
           if-no-files-found: error

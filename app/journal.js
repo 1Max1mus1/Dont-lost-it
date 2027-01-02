@@ -53,6 +53,7 @@ let state,
   ratio = 0.32,
   token = 0,
   toastTimer,
+  localGrid = false,
   available = false;
 const list = () => state.current?.items || state.draft;
 function popup(title, content) {
@@ -115,12 +116,14 @@ async function save(...events) {
         latest.scrollIntoView({
           block: rect.height > innerHeight - 70 ? "start" : "center",
         });
-      toast(next.history[0].returned ? "全员归队！已盖章" : "已保留待找回记录");
+      toast(
+        next.history[0].returned ? "都带齐啦！" : "还在找的物品，已记在手账里",
+      );
     }
     if (feedback === "found")
       popup(
-        "找回啦！",
-        `<div class="center feedback">${thumb(next.history.find((g) => g.id === events[0].session).items.find((x) => x.id === events[0].id))}<p><span class="stamp">找回啦</span></p>记录已更新 · ${day()}</div>`,
+        "手账已更新",
+        `<div class="center feedback">${thumb(next.history.find((g) => g.id === events[0].session).items.find((x) => x.id === events[0].id))}<p><span class="stamp">找到啦！</span></p>${day()} · 记在手账里了</div>`,
       );
     if (native) await syncDevice();
   } finally {
@@ -180,7 +183,7 @@ function active(g) {
         (
           x,
         ) => `<div class="line checklist-item">${thumb(x)}<div class="grow"><strong>${x.important ? "★ " : ""}${esc(x.name)}</strong>
- ${x.status === "packed" ? '<b class="green">✓ 已带走</b>' : x.status === "missing" ? btn("evidence", "待找回 · 看记录", "red", x.id) + btn("pack", "找到了", "secondary", x.id) : btn("pack", "已带走", "secondary", x.id) + btn("missing", "还没找到", "red", x.id)}</div></div>`,
+ ${x.status === "packed" ? '<b class="green">✓ 已带走</b>' : x.status === "missing" ? btn("evidence", "还在找 · 看记录", "red", x.id) + btn("pack", "找到了", "secondary", x.id) : btn("pack", "已带走", "secondary", x.id) + btn("missing", "还没找到", "red", x.id)}</div></div>`,
       )
       .join("") +
     (g.phase === "searching"
@@ -269,7 +272,7 @@ function home(book, reading) {
   else content = introduction(pending.length);
   if (!reading && today && pending.length)
     content +=
-      "<hr><h2>待找回</h2>" +
+      "<hr><h2>还在找</h2>" +
       pending
         .map((x) =>
           sub("past", esc(x.name) + " · " + x.day, x.session + ":" + x.id),
@@ -473,7 +476,7 @@ function evidence(h, x) {
       `<h3>${esc(x.name)} · ${h.day} ${time(x.taken || h.start)}</h3><p>${esc(h.place || "未填写地点")} · ${h.point ? "本次有守护点" : "无定位记录"}</p>${source}<p>记录仅供回忆，无法确定物品现在的位置。</p>` +
       (h === state.current
         ? main("pack", "找到了", x.id) + sub("exit", "继续核对")
-        : main("found", "确认已找回", h.id + ":" + x.id)),
+        : main("found", "确认找到了", h.id + ":" + x.id)),
   );
 }
 let sharing = [],
@@ -549,7 +552,7 @@ async function action(a, id) {
     case "settings":
       popup(
         "设置与隐私",
-        "<p>数据只保存在本机。清除浏览器数据或卸载应用可能导致记录丢失。关闭核对后仅保留贴纸和待找回物品的局部图，找回后自动清除局部图。</p><p>自动离场提醒为 iPhone 试用能力，不能替代手动检查。</p>" +
+        "<p>数据只保存在本机。清除浏览器数据或卸载应用可能导致记录丢失。结束核对后只保留贴纸。如果还有物品没找到，也会保留对应的局部照片，确认找到后自动清除。</p><p>自动离场提醒为 iPhone 试用能力，不能替代手动检查。</p>" +
           (g?.auto ? sub("manual", "关闭本次自动提醒") : "") +
           btn("reset", "清空本机手账和物品", "red full"),
       );
@@ -582,7 +585,7 @@ async function action(a, id) {
     case "deleteHistory":
       confirm(
         "删除本次记录？",
-        "该次历史、待找回记录和局部图将一起清除。物品栏不变。",
+        "这次的记录和局部照片都会删除，包括还在找的物品记录。物品栏不变。",
         "deleteNow",
       );
       break;
@@ -843,7 +846,7 @@ async function action(a, id) {
     case "close":
       confirm(
         "结束本次核对？",
-        "没找到的物品将独立保留，找到后可以回来盖章。",
+        "没找到的物品会留在手账的「还在找」里，找到后可以回来标记。",
         "closeNow",
       );
       break;
@@ -889,7 +892,7 @@ async function action(a, id) {
       else {
         const link = document.createElement("a");
         link.href = shareURL;
-        link.download = "journal-" + selected + ".png";
+        link.download = "一样不落-" + selected + ".png";
         link.click();
       }
       break;
@@ -997,7 +1000,9 @@ async function init() {
     await bridge("ready");
   } else if (location.protocol === "http:") {
     try {
-      available = (await (await fetch("/health")).json()).status === "ok";
+      const health = await (await fetch("/health")).json();
+      available = health.status === "ok";
+      localGrid = available && health.instances === true;
     } catch {}
   }
   await tick();

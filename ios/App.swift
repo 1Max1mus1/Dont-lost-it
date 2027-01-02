@@ -47,7 +47,7 @@ enum Cutout {
         return (w, h, rows.base64EncodedString())
     }
 
-    static func make(_ encoded: String, point: [Double]) throws -> String {
+    static func make(_ encoded: String, point: [Double], focused: Bool) throws -> String {
         guard let data = Data(base64Encoded: encoded), let cg = UIImage(data: data)?.cgImage,
               point.count == 2, point.allSatisfy({ (0...1).contains($0) }) else {
             throw CocoaError(.fileReadCorruptFile)
@@ -68,7 +68,17 @@ enum Cutout {
             let w = CVPixelBufferGetWidth(mask), h = CVPixelBufferGetHeight(mask)
             let x = min(w-1, Int(point[0] * Double(w)))
             let y = min(h-1, Int(point[1] * Double(h)))
-            label = Int(base.load(fromByteOffset: y * CVPixelBufferGetBytesPerRow(mask) + x, as: UInt8.self))
+            let stride = CVPixelBufferGetBytesPerRow(mask)
+            let center = Int(base.load(fromByteOffset: y * stride + x, as: UInt8.self))
+            // A user-drawn rectangle around a hollow object (headphones, a
+            // handle) may have a background centre. Only in this explicit ROI
+            // allow the single foreground instance to stand in for that point.
+            if focused && center == 0 && observation.allInstances.count == 1,
+               let only = observation.allInstances.first {
+                label = only
+            } else {
+                label = center
+            }
         }
         guard label > 0, observation.allInstances.contains(label) else { throw CocoaError(.fileReadUnknown) }
         let sticker = try observation.generateMaskedImage(ofInstances: IndexSet(integer: label),
@@ -208,10 +218,11 @@ final class JournalController: UIViewController, WKScriptMessageHandlerWithReply
                 }
             case "cut":
                 let input = b["image"] as? String ?? "", point = b["point"] as? [Double] ?? []
+                let focused = b["focused"] as? Bool == true
                 Task {
                     do {
                         let png = try await Task.detached(priority: .userInitiated) {
-                            try Cutout.make(input, point: point)
+                            try Cutout.make(input, point: point, focused: focused)
                         }.value
                         reply(png,nil)
                     } catch { reply(nil,"未分出该物品，请重新点选或使用方框剪贴。") }

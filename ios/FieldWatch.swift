@@ -165,7 +165,7 @@ final class FieldWatch: NSObject, CLLocationManagerDelegate, UNUserNotificationC
 
     private func notify(_ message:String,_ kind:String,_ delay:Double) {
         let content = UNMutableNotificationContent()
-        content.title = "随身手账"
+        content.title = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "一样不落"
         content.body = message
         content.sound = .default
         content.categoryIdentifier = kind == "expiry" ? "expiry" : "depart"

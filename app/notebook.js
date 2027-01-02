@@ -80,6 +80,10 @@ const Notebook = (() => {
     </svg>`;
   function spread(book, key) {
     const { dates, days, items, outings, stamps } = recap(book, key);
+    const closing =
+      outings > 0 && stamps === outings
+        ? "一样不落"
+        : `收集了 ${stamps} 枚印章`;
     const crossesYear = dates[0].slice(0, 4) !== dates[6].slice(0, 4);
     return `<section class="week-insert">
       <div class="period">${printed(dates[0])} — ${printed(dates[6]).slice(crossesYear ? 0 : 5)}</div>
@@ -89,9 +93,9 @@ const Notebook = (() => {
           return `<button data-a="date" data-id="${date}" aria-label="${date}${logged ? " 打开手账" : " 没有记录"}" ${logged ? "" : "disabled"} ${date === key ? 'aria-current="date"' : ""}><small>${"一二三四五六日"[i]}</small><b>${date.slice(-2)}</b></button>`;
         })
         .join("")}</div>
-      <div class="week-line">记了 ${days} 天，守护 ${outings} 次，带过 ${items.length} 件物品。</div>
+      <div class="week-line">记了 ${days} 天，带过 ${items.length} 件物品。</div>
       <div class="specimens">${glint}${items.map((x) => `<div class="piece">${x.sticker ? thumb(x) + `<small>${esc(x.name)}</small>` : `<span class="memo">${esc(x.name)}</span>`}<span class="frequency">${x.days} 天</span></div>`).join("")}</div>
-      <div class="postscript">${paw}<span>全员归队　${stamps} / ${outings} 次</span></div>
+      <div class="postscript">${paw}<span>这周出门 ${outings} 次，${closing}</span></div>
     </section>`;
   }
   const printed = (key) => key.replaceAll("-", ".");
@@ -109,12 +113,12 @@ const Notebook = (() => {
     return `<section class="binding">
     <button data-a="${last ? "date" : "home"}" data-id="${last?.key || ""}" class="cloth" aria-label="${last ? "翻开手账" : "记下第一天"}">
       <span class="bookplate">
-        <span class="pen-title">Don't Lose It</span>
-        <strong>随身手账</strong>
+        <strong>一样不落</strong>
+        <span class="pen-title">Don’t Lose It</span>
         <img src="nap.png" alt="">
         <span class="inscription">${range || "从今天开始记"}</span>
       </span>
-      <span class="cover-count"><span>已记 ${pages.length} 天</span> · <span>守护 ${pages.reduce((n, p) => n + p.sessions.length, 0)} 次</span> · <span>归队章 ${pages.reduce((n, p) => n + p.stamps, 0)} 枚</span></span>
+      <span class="cover-count"><span>已记 ${pages.length} 天 · 守护 ${pages.reduce((n, p) => n + p.sessions.length, 0)} 次</span><span>收集了 ${pages.reduce((n, p) => n + p.stamps, 0)} 枚印章</span></span>
       <span class="open-book">${last ? "翻开手账" : "记下第一天"}　→</span>
     </button>
     <div class="between">${btn("home", "回到今天")}${btn("calendar", icon("date") + " 按日期查找")}</div>
@@ -137,13 +141,13 @@ const Notebook = (() => {
       ${Array.from(
         months,
         ([month, days]) => `<details ${focus === month ? "open" : ""}>
-        <summary>${month.slice(0, 4)} 年 ${Number(month.slice(5))} 月　<small>${days.length} 天 · ${days.reduce((n, p) => n + p.stamps, 0)} 枚归队章</small></summary>
+        <summary>${month.slice(0, 4)} 年 ${Number(month.slice(5))} 月　<small>${days.length} 天 · ${days.reduce((n, p) => n + p.stamps, 0)} 枚印章</small></summary>
         ${days
           .map(
             (
               p,
             ) => `<button data-a="date" data-id="${p.key}" ${key === p.key ? 'aria-current="page"' : ""}>
-          <span>${p.key.slice(-2)} 日　${week(p.key)}</span><small>${p.sessions.length} 次 · ${p.count} 件${p.missing ? " · 待找回" : ""}</small>
+          <span>${p.key.slice(-2)} 日　${week(p.key)}</span><small>${p.sessions.length} 次 · ${p.count} 件${p.missing ? " · 还在找" : ""}</small>
           <i>${String(p.number).padStart(2, "0")}</i></button>`,
           )
           .join("")}
@@ -155,10 +159,10 @@ const Notebook = (() => {
   function entry(h) {
     const lost = h.items.filter((x) => x.status === "missing");
     const stamp = h.returned
-      ? "全员归队"
+      ? "一样不落"
       : lost.some((x) => !x.found)
-        ? "待找回"
-        : "已找回";
+        ? "还在找"
+        : "找到啦！";
     const end =
       day(h.ended) === h.day
         ? ""
@@ -174,7 +178,7 @@ const Notebook = (() => {
         <span class="stamp ${h.returned ? "" : "recovery"}">${stamp}</span>
         ${h.items.length <= 3 ? trail : ""}${h.items[0]?.sticker ? glint : ""}
       </div>
-      ${lost.map((x) => (x.found ? `<p>${esc(x.name)} · 已找回 ${day(x.found)}</p>` : sub("past", "寻找 " + esc(x.name), h.id + ":" + x.id))).join("")}
+      ${lost.map((x) => (x.found ? `<p>${esc(x.name)} · ${day(x.found)} 找到了</p>` : sub("past", "寻找 " + esc(x.name), h.id + ":" + x.id))).join("")}
     </article>`;
   }
   function turnControl(target, back) {
@@ -197,13 +201,13 @@ const Notebook = (() => {
       </div>
       ${
         p
-          ? `<div class="day-caption"><span>守护 ${p.sessions.length} 次　随身 ${p.count} 件</span><small class="${p.missing ? "red" : ""}">${p.missing ? "待找回 " + p.missing + " 件" : "归队章 " + p.stamps + " 枚"}</small></div>${p.sessions.map(entry).join("")}`
+          ? `<div class="day-caption"><span>守护 ${p.sessions.length} 次　随身 ${p.count} 件</span><small class="${p.missing ? "red" : ""}">${p.missing ? "还在找 " + p.missing + " 件" : "印章 " + p.stamps + " 枚"}</small></div>${p.sessions.map(entry).join("")}`
           : '<div class="empty-leaf">' +
             sketch("pencil") +
             "<p>这一天还没有手账。</p></div>"
       }
       ${p?.sessions.length === 1 && p.count <= 3 && !pending.length && !p.missing ? `<div class="cat-tail" aria-hidden="true">${paw}${paw}<img src="nap.png" alt=""></div>` : ""}
-      ${pending.length ? `<aside class="older-missing" aria-label="往日待找回">${pending.map((x) => btn("past", "待找回 · " + esc(x.name) + "　" + x.day.slice(5).replace("-", "/"), "", x.session + ":" + x.id)).join("")}</aside>` : ""}
+      ${pending.length ? `<aside class="older-missing" aria-label="往日还在找的物品">${pending.map((x) => btn("past", "还在找 · " + esc(x.name) + "　" + x.day.slice(5).replace("-", "/"), "", x.session + ":" + x.id)).join("")}</aside>` : ""}
       <div class="folio">
         ${turnControl(prev, true)}
         <button data-a="calendar" aria-label="手账目录">${p ? "第 " + p.number + " / " + book.pages.length + " 页" : "目录"}</button>
